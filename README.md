@@ -14,8 +14,8 @@ TC = Time Complexity, SC = Space Complexity (both already commented in the code,
 
 | Algorithm | TC | SC |
 |---|---|---|
-| [Linear Search](Searching%20Algorithms/1_linear_search.cpp) | O(n) worst/avg, O(1) best | O(1) |
-| [Binary Search](Searching%20Algorithms/2_binary_search.cpp) | O(log n) | O(1) |
+| [Linear Search](https://quick-inv.netlify.app/searching#linear) | O(n) worst/avg, O(1) best | O(1) |
+| [Binary Search](https://quick-inv.netlify.app/searching#binary) | O(log n) | O(1) |
 
 ## 📊 Sorting Algorithms
 
@@ -160,6 +160,6 @@ flowchart TD
 
 | Case Study | Covers |
 |---|---|
-| [TinyURL — model interview](System%20Design/1_tinyurl.md) | Base62 + token-range IDs · DynamoDB TTL · Redis cache-aside + consistent hashing · 10× scaling · SLIs |
-| [Pastebin — model interview](System%20Design/2_pastebin.md) | Metadata/blob split (DynamoDB + S3) · key generation service · conditional-put uniqueness · CDN for immutable content · TTL expiry across stores · S3 prefix limits |
-| [Rate Limiter — model interview](System%20Design/3_rate_limiter.md) | Gateway-embedded limiter · token bucket with lazy refill · atomic Lua in sharded Redis · rules pushed via ZooKeeper · fail open + circuit breaker · token leasing at 10× |
+| [TinyURL — model interview](https://quick-inv.netlify.app/tinyurl) | Base62 + token-range IDs · DynamoDB TTL · Redis cache-aside + consistent hashing · 10× scaling · SLIs |
+| [Pastebin — model interview](https://quick-inv.netlify.app/pastebin) | Metadata/blob split (DynamoDB + S3) · key generation service · conditional-put uniqueness · CDN for immutable content · TTL expiry across stores · S3 prefix limits |
+| [Rate Limiter — model interview](https://quick-inv.netlify.app/ratelimiter) | Gateway-embedded limiter · token bucket with lazy refill · atomic Lua in sharded Redis · rules pushed via ZooKeeper · fail open + circuit breaker · token leasing at 10× |
