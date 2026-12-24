@@ -190,3 +190,7 @@ section:nth-of-type(5n) { --hl: #d3bdff; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print { .tabs, .row { display: none; } }
+
+/* credit at the end of every page */
+.by { clear: both; margin-top: 64px; }
+.by a { color: inherit; font-weight: 700; }
