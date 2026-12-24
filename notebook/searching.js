@@ -21,14 +21,14 @@ const num = n => n.toLocaleString('en-US');
   });
 }
 
-// lo, mid and hi over an array, for both kinds of binary search
+// lo, mid and hi over an array
 function halves(id, label, vct) {
   const s = new Stage(id, 220, label);
   const row = arrayRow(s, vct), mid = pointer(s, row, 'mid', 74, false, 'var(--hot)'), lo = pointer(s, row, 'lo', 160, true, 'var(--p2)'), hi = pointer(s, row, 'hi', 160, true, 'var(--p5)');
   const draw = f => {
-    const same = f.lo === f.hi ? 17 : 0, end = f.open ? f.hi - 1 : f.hi;       // open: hi itself is outside the range
+    const same = f.lo === f.hi ? 17 : 0;
     mid(f.mid); lo(f.lo, -same); hi(f.hi, same);
-    vct.forEach((_, j) => row.mark(j, j === f.hit ? 'hit' : j < f.lo || j > end ? 'out' : j === f.mid ? 'look' : ''));
+    vct.forEach((_, j) => row.mark(j, j === f.hit ? 'hit' : j < f.lo || j > f.hi ? 'out' : j === f.mid ? 'look' : ''));
   };
   return [s, draw];
 }
@@ -76,27 +76,4 @@ function halves(id, label, vct) {
     a.left.textContent = lin ? `${num(lin)} left, it needs ${num(n)} looks` : 'done';
     await s.wait(2500);
   }))(16);
-}
-
-/* 4. Lower bound */
-{
-  const vct = [2, 4, 4, 4, 7, 9], [s, draw] = halves('lower-fig', 'Lower bound finds the first element that is not less than the key.', vct);
-  tracer(s, {
-    draw,
-    options: [[4, 'Find 4'], [5, 'Find 5, not there'], [10, 'Find 10, past the end']],
-    frames(key) {
-      let lo = 0, hi = vct.length;
-      const add = (line, mid, say, hit) => f.push({ line, lo, hi, mid, say, hit, open: true }), f = [];
-      add([3], null, `hi starts one past the end, as the answer can be ${hi}.`);
-      while (lo < hi) {
-        const mid = lo + Math.floor((hi - lo) / 2), v = vct[mid];
-        add([5, 7], mid, `mid = ${mid}. The value there is ${v}.`);
-        if (v < key) { lo = mid + 1; add([8, 9], mid, `${v} is less than ${key}. The answer is to the right.`); }
-        else { hi = mid; add([10, 11], mid, `${v} is not less than ${key}. It can be the answer, but look for an earlier one.`); }
-      }
-      const at = vct[lo];
-      add([13], null, lo === vct.length ? `lo = hi = ${lo}, past the end. Every value is less than ${key}.` : at === key ? `lo = hi = ${lo}. The first ${key} is here.` : `lo = hi = ${lo}. No ${key} here, it would go at ${lo}, before ${at}.`, lo < vct.length ? lo : undefined);
-      return f;
-    },
-  });
 }

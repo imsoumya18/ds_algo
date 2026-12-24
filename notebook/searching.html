@@ -11,8 +11,7 @@
 <nav class="tabs" aria-label="Sections">
   <a href="#linear" class="k2">Linear</a>
   <a href="#binary" class="k5">Binary</a>
-  <a href="#lower" class="k4">Lower bound</a>
-  <a href="#compare" class="k3">Compare</a>
+  <a href="#compare" class="k4">Compare</a>
 </nav>
 
 <main class="sheet plain">
@@ -75,35 +74,6 @@
   <tr><td><b>TC, average</b></td><td class="nb"><span class="k">O(log n)</span></td><td>n, n/2, n/4 ... 1</td></tr>
   <tr><td><b>TC, worst</b></td><td class="nb"><span class="k">O(log n)</span></td><td>same, till nothing is left</td></tr>
   <tr><td><b>SC</b></td><td class="nb"><span class="k">O(1)</span></td><td>lo, mid and hi. If recursive, O(log n) of stack</td></tr>
-  </tbody>
-</table>
-</section>
-
-<section id="lower">
-<h2><span>Lower bound</span></h2>
-<p>Binary search for the first position whose value is <span class="k">not less than the key</span>. With repeated keys it gives the first one. If the key is missing, it gives the place where it would go.</p>
-<p>We don't stop on seeing the key, as an earlier copy may be on the left. So mid stays in the range: <span class="k">hi = mid</span>.</p>
-<figure id="lower-fig">
-<pre class="src">int lowerBound(const vector&lt;int&gt;&amp; vct, int key)
-{
-    int lo = 0, hi = (int)vct.size();
-
-    while (lo &lt; hi)
-    {
-        int mid = lo + (hi - lo) / 2;
-        if (vct[mid] &lt; key)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    return lo;
-}</pre>
-</figure>
-<table class="keep">
-  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
-  <tbody>
-  <tr><td><b>TC</b></td><td class="nb"><span class="k">O(log n)</span></td><td>always runs till one position is left</td></tr>
-  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(1)</span></td><td>lo, mid and hi</td></tr>
   </tbody>
 </table>
 </section>
