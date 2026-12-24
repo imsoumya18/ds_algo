@@ -1,4 +1,4 @@
-# DS Algo
+# Quick Inv
 
 Quick revision of Data Structures & Algorithms — self-contained C++ files, each with a runnable `main()` example.
 
@@ -9,6 +9,32 @@ g++ -std=c++17 "Sorting Algorithms/1_selection_sort.cpp" -o out && ./out
 ```
 
 TC = Time Complexity, SC = Space Complexity (both already commented in the code, mirrored here for quick lookup). `n` = input size unless noted otherwise.
+
+## 🚚 Migration to the website
+
+The notes are moving to [quick-inv.netlify.app](https://quick-inv.netlify.app/), one topic at a time. Once a topic is on the site, its old files are deleted from this repo.
+
+**Migrated: 2 of 12 topics**
+
+| Topic | On the site |
+|---|---|
+| Searching | [Linear search, binary search](https://quick-inv.netlify.app/searching) |
+| System design | [URL shortener](https://quick-inv.netlify.app/tinyurl), [Pastebin](https://quick-inv.netlify.app/pastebin), [Rate limiter](https://quick-inv.netlify.app/ratelimiter) |
+
+**Left to migrate**
+
+| Topic | Files |
+|---|---|
+| Sorting | [5 files](Sorting%20Algorithms/) |
+| Linked list | [2 files](Linked%20List/) |
+| Stack | [3 files](Stack/) |
+| Queue | [3 files](Queue/) |
+| Binary tree | [8 files](Binary%20Tree/) |
+| Binary search tree | [2 files](Binary%20Search%20Tree/) |
+| Heap | [2 files](Heap/) |
+| Graph | [11 files](Graph%20Theory/) |
+| Trie | [1 file](Trie/) |
+| Prefix, infix, postfix | [3 files](Prefix%20Infix%20Postfix%20Conversion/) |
 
 ## 🔍 Searching Algorithms
 
