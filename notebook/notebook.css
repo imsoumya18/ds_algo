@@ -191,6 +191,8 @@ section:nth-of-type(5n) { --hl: #d3bdff; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 @media print { .tabs, .row { display: none; } }
 
-/* credit at the end of every page */
-.by { clear: both; margin-top: 64px; }
+/* credit, always in the top right corner */
+.by { position: fixed; top: 12px; right: 14px; z-index: 20; padding: 2px 11px; font-size: 15px; background: #fffefb; border: 1.5px solid var(--ink); border-radius: 8px; }
 .by a { color: inherit; font-weight: 700; }
+@media (max-width: 560px) { .by { top: 8px; right: 8px; padding: 0 8px; font-size: 13px; } }
+@media print { .by { position: static; } }
