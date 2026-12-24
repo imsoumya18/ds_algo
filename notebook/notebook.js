@@ -49,25 +49,35 @@ const ease = p => p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const stages = [];
 
+/* Each drawing is made by a scene. P is true on a phone, where it uses its own narrow layout, 360 units wide in place of 800.
+   Turning the phone can cross that line, so then every scene is made again. */
+const phone = matchMedia('(max-width: 647px)');
+const scenes = [];
+const scene = make => { scenes.push(make); make(phone.matches); };
+phone.addEventListener('change', () => { stages.splice(0).forEach(s => s.remove()); scenes.forEach(make => make(phone.matches)); });
+
 class Stage {
   constructor(id, height, label) {
     this.fig = $('#' + id);
     this.tweens = new Set(); this.nodes = {}; this.edges = {};
-    this.seen = false;
+    this.seen = false; this.width = phone.matches ? 360 : 800;
     const scroll = document.createElement('div');
     scroll.className = 'scroll';
-    this.svg = svgEl(scroll, 'svg', { viewBox: `0 0 800 ${height}`, class: 'stage', role: 'img', 'aria-label': label });
+    this.svg = svgEl(scroll, 'svg', { viewBox: `0 0 ${this.width} ${height}`, class: phone.matches ? 'stage phone' : 'stage', role: 'img', 'aria-label': label });
     this.base = svgEl(this.svg, 'g', { class: 'hand' });   // boxes and arrows
     this.fx = svgEl(this.svg, 'g');                          // moving things
     this.top = svgEl(this.svg, 'g');                         // labels
     this.controls = document.createElement('div');
     this.controls.className = 'row';
-    this.fig.append(this.controls, scroll);
+    this.parts = [this.controls, scroll];                    // what remove() has to take out
+    this.fig.append(...this.parts);
     this.playBtn = this.button('', () => this.setPaused(!this.paused));
     this.setPaused(calm);
-    new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; }, { threshold: .15 }).observe(this.svg);
+    this.watch = new IntersectionObserver(([e]) => { this.seen = e.isIntersecting; }, { threshold: .15 });
+    this.watch.observe(this.svg);
     stages.push(this);
   }
+  remove() { this.tweens.clear(); this.watch.disconnect(); this.parts.forEach(p => p.remove()); }
   setPaused(p) { this.paused = p; this.playBtn.textContent = p ? 'Play' : 'Pause'; this.fig.classList.toggle('playing', !p); }
   button(text, fn) {
     const b = document.createElement('button');
@@ -103,6 +113,14 @@ class Stage {
     return this.edges[id] = e;
   }
   text(x, y, str, cls = '') { return svgEl(this.top, 'text', { x, y, class: cls }, str); }
+  // the line that says what is going on: inside the drawing, or on a phone below it, where it can wrap
+  message(y) { return phone.matches ? this.caption() : this.text(400, y, '', 'say'); }
+  caption() {
+    const p = document.createElement('p');
+    p.className = 'say';
+    this.parts.push(p); this.fig.append(p);
+    return p;
+  }
   tween(ms, fn = () => {}) { return new Promise(done => this.tweens.add({ t: 0, ms, fn, done })); }
   wait(ms) { return this.tween(ms); }
   tick(dt) {

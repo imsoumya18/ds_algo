@@ -3,12 +3,12 @@
 /* The figure holds a <pre class="src"> with the code.
    options: [[value, button text], ...], frames(value) -> [{ line: [..], say, ...state }], draw(frame) paints the state. */
 function tracer(stage, { options, frames, draw, ms = 1700 }) {
-  stage.svg.setAttribute('viewBox', `110 0 590 ${stage.svg.viewBox.baseVal.height}`);   // just the array, so it fits a phone
+  if (!phone.matches) stage.svg.setAttribute('viewBox', `110 0 590 ${stage.svg.viewBox.baseVal.height}`);   // just the array
   stage.svg.classList.add('fit');
-  const pre = $('.src', stage.fig), say = document.createElement('p');
-  say.className = 'say';
-  pre.innerHTML = pre.innerHTML.split('\n').map(l => `<span>${l || ' '}</span>`).join('');
-  stage.fig.append(say, pre);
+  const pre = $('.src', stage.fig), say = stage.caption();
+  pre.code ??= pre.innerHTML;
+  pre.innerHTML = pre.code.split('\n').map(l => `<span>${l || ' '}</span>`).join('');
+  stage.fig.append(pre);
   const lines = [...pre.children];
   let list = [], i = 0;
   const show = () => {
@@ -26,8 +26,8 @@ function tracer(stage, { options, frames, draw, ms = 1700 }) {
 }
 
 // An array drawn as boxes. mark(i, state): '' | 'look' | 'hit' | 'out'
-function arrayRow(stage, values, y = 78, size = 78) {
-  const x = i => 400 + (i - (values.length - 1) / 2) * size;
+function arrayRow(stage, values, y = 78, size = phone.matches ? 57 : 78) {
+  const x = i => stage.width / 2 + (i - (values.length - 1) / 2) * size;
   const cells = values.map((v, i) => {
     const g = svgEl(stage.top, 'g', { class: 'cell' });
     svgEl(g, 'rect', { x: x(i) - size / 2 + 4, y, width: size - 8, height: 56, rx: 5 });

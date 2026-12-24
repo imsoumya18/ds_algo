@@ -4,16 +4,16 @@ const code = n => { let s = ''; for (; n; n = Math.floor(n / 62)) s = B62[n % 62
 const num = n => n.toLocaleString('en-US');
 
 /* 1. 301 against 302: who gets the second click */
-{
-  const s = new Stage('redirect', 330, 'With 301 only the first click reaches us. With 302 every click does.');
+scene(P => {
+  const s = new Stage('redirect', P ? 414 : 330, 'With 301 only the first click reaches us. With 302 every click does.');
   const lane = (id, y, name) => {
-    s.node(id + 'b', 1, 20, y, 130, 64, 'Browser', name);
-    s.node(id + 'u', 3, 330, y, 140, 64, 'Us', '');
-    s.node(id + 'l', 5, 640, y - 6, 140, 78, 'Long URL');
-    s.edge(id + 'ask', `M152 ${y + 32}H326`, { both: true });
-    s.edge(id + 'go', `M85 ${y + 66}C120 ${y + 122} 600 ${y + 122} 690 ${y + 76}`);
+    s.node(id + 'b', 1, P ? 4 : 20, y, 130, 64, 'Browser', name);
+    s.node(id + 'u', 3, P ? 236 : 330, y, P ? 120 : 140, 64, 'Us', '');
+    s.node(id + 'l', 5, P ? 190 : 640, y + (P ? 98 : -6), 140, 78, 'Long URL');
+    s.edge(id + 'ask', P ? `M137 ${y + 32}H232` : `M152 ${y + 32}H326`, { both: true });
+    s.edge(id + 'go', P ? `M69 ${y + 66}C69 ${y + 130} 100 ${y + 138} 186 ${y + 138}` : `M85 ${y + 66}C120 ${y + 122} 600 ${y + 122} 690 ${y + 76}`);
   };
-  lane('a', 14, '301'); lane('b', 184, '302');
+  lane('a', 14, '301'); lane('b', P ? 224 : 184, '302');
   let hits;
   const show = () => ['a', 'b'].forEach(i => { s.nodes[i + 'u'].sub.textContent = hits[i] + (hits[i] === 1 ? ' hit' : ' hits'); });
   const click = async (i, n) => {
@@ -29,23 +29,24 @@ const num = n => n.toLocaleString('en-US');
     hits = { a: 0, b: 0 }; show(); s.nodes.ab.sub.textContent = '301';
     for (let n = 1; n <= 4; n++) { await Promise.all([click('a', n), click('b', n)]); await s.wait(300); }
   });
-}
+});
 
 /* 2. HLD: follow one request */
-{
-  const s = new Stage('hld-fig', 440, 'Client to load balancer to API servers. API servers talk to Redis, DynamoDB and the ID service.');
-  s.edge('in1', 'M128 215H178'); s.edge('in2', 'M322 215H376');
-  s.edge('redis', 'M536 196 636 112', { both: true }); s.edge('db', 'M536 236 636 326', { both: true });
-  s.edge('id', 'M457 258V346', { rare: true });
-  s.node('client', 1, 14, 180, 112, 70, 'Client');
-  s.node('lb', 2, 182, 180, 138, 70, 'Load balancer', '2, both active');
-  svgEl(svgEl(s.base, 'g', { class: 'k3' }), 'rect', { class: 'shape', x: 390, y: 170, width: 152, height: 76, rx: 4 });
-  s.node('api', 3, 380, 180, 152, 76, 'API servers', 'stateless');
-  s.node('id', 6, 380, 350, 152, 70, 'ID service', 'gives out ranges');
-  s.node('redis', 4, 640, 40, 146, 108, 'Redis', 'code : long URL');
-  s.node('db', 5, 640, 280, 146, 118, 'DynamoDB', 'all links, TTL');
-  s.text(330, 300, 'once per'); s.text(330, 320, '1,000 writes');
-  const bubble = s.text(460, 150, '', 'say');
+scene(P => {
+  const s = new Stage('hld-fig', P ? 566 : 440, 'Client to load balancer to API servers. API servers talk to Redis, DynamoDB and the ID service.');
+  s.edge('in1', P ? 'M180 62V100' : 'M128 215H178'); s.edge('in2', P ? 'M180 168V222' : 'M322 215H376');
+  s.edge('redis', P ? 'M130 302 80 366' : 'M536 196 636 112', { both: true }); s.edge('db', P ? 'M230 302 280 366' : 'M536 236 636 326', { both: true });
+  s.edge('id', P ? 'M180 302V494' : 'M457 258V346', { rare: true });
+  const at = (wide, narrow) => P ? narrow : wide;
+  s.node('client', 1, ...at([14, 180, 112, 70], [120, 8, 120, 52]), 'Client');
+  s.node('lb', 2, ...at([182, 180, 138, 70], [105, 104, 150, 62]), 'Load balancer', '2, both active');
+  svgEl(svgEl(s.base, 'g', { class: 'k3' }), 'rect', { class: 'shape', x: P ? 112 : 390, y: P ? 218 : 170, width: 152, height: 76, rx: 4 });
+  s.node('api', 3, ...at([380, 180], [102, 226]), 152, P ? 72 : 76, 'API servers', 'stateless');
+  s.node('id', 6, ...at([380, 350], [104, 498]), 152, P ? 62 : 70, 'ID service', 'gives out ranges');
+  s.node('redis', 4, ...at([640, 40, 146, 108], [4, 370, 130, 96]), 'Redis', 'code : long URL');
+  s.node('db', 5, ...at([640, 280, 146, 118], [226, 370, 130, 96]), 'DynamoDB', 'all links, TTL');
+  if (P) s.text(192, 486, 'once per 1,000 writes', 'start'); else { s.text(330, 300, 'once per'); s.text(330, 320, '1,000 writes'); }
+  const bubble = s.text(...at([460, 150], [180, 201]), '', 'say over');
 
   const arrive = async l => { await s.send('in1', l, { ms: 600 }); await s.pulse('lb', 200); await s.send('in2', l, { ms: 600 }); await s.pulse('api', 350); };
   const leave = async l => { await s.send('in2', l, { rev: true, ms: 600 }); await s.send('in1', l, { rev: true, ms: 600 }); await s.pulse('client'); };
@@ -67,15 +68,16 @@ const num = n => n.toLocaleString('en-US');
       async () => { await s.send('redis', 'save'); await s.pulse('redis'); await leave('301'); },
     ] },
   }, () => say(''));
-}
+});
 
 /* 3. Number to Base62 */
-{
-  const s = new Stage('base62', 220, 'Divide the ID by 62 again and again. Each remainder is one character, filled from the right.');
-  const line = s.text(400, 44, '', 'say'), rem = s.text(400, 84, '', 'big');
+scene(P => {
+  const s = new Stage('base62', P ? 146 : 220, 'Divide the ID by 62 again and again. Each remainder is one character, filled from the right.');
+  const CX = s.width / 2, line = s.message(44), rem = s.text(CX, P ? 40 : 84, '', 'big');
+  const x = i => P ? 33 + i * 49 : 216 + i * 61, y = P ? 80 : 128, w = P ? 44 : 52;   // middle of box i
   const boxes = [...Array(7)].map((_, i) => {
-    svgEl(svgEl(s.base, 'g', { class: 'k6' }), 'rect', { class: 'shape', x: 190 + i * 61, y: 128, width: 52, height: 60, rx: 4 });
-    return svgEl(s.top, 'text', { class: 'title', x: 216 + i * 61, y: 168, style: 'font-size:28px' });
+    svgEl(svgEl(s.base, 'g', { class: 'k6' }), 'rect', { class: 'shape', x: x(i) - w / 2, y, width: w, height: 60, rx: 4 });
+    return svgEl(s.top, 'text', { class: 'title', x: x(i), y: y + 40, style: 'font-size:28px' });
   });
   const start = () => {
     const id = 62 ** 6 + Math.floor(Math.random() * 1.8e11);
@@ -90,7 +92,7 @@ const num = n => n.toLocaleString('en-US');
         rem.textContent = `${r} is ${B62[r]}`;
         await s.wait(650);
         const p = s.packet(B62[r]);
-        await s.tween(450, t => { const e = ease(t); p.at(400 + (216 + i * 61 - 400) * e, 110 + 50 * e); });
+        await s.tween(450, t => { const e = ease(t); p.at(CX + (x(i) - CX) * e, y - 18 + 50 * e); });
         p.remove(); boxes[i].textContent = B62[r]; n = q;
       }
       line.textContent = 'quotient is 0, done'; rem.textContent = code(id);
@@ -100,44 +102,47 @@ const num = n => n.toLocaleString('en-US');
   s.button('Another ID', start);
   boxes.forEach((b, i) => { b.textContent = code(125e9)[i]; }); rem.textContent = `ID ${num(125e9)}`;
   start();
-}
+});
 
 /* 4. Token ranges */
-{
-  const s = new Stage('ranges', 440, 'One counter hands out ranges of 1,000 IDs. Each server counts inside its own range and asks again when it runs out.');
-  const counter = s.node('counter', 6, 300, 16, 200, 74, 'Counter', '');
-  const standby = s.node('standby', 6, 610, 22, 150, 62, 'Standby', 'waiting');
+scene(P => {
+  const s = new Stage('ranges', P ? 362 : 440, 'One counter hands out ranges of 1,000 IDs. Each server counts inside its own range and asks again when it runs out.');
+  const counter = s.node('counter', 6, P ? 4 : 300, 16, 200, 74, 'Counter', '');
+  const standby = s.node('standby', 6, P ? 240 : 610, 22, P ? 116 : 150, 62, 'Standby', 'waiting');
   standby.cls('ghost');
-  const msg = s.text(400, 424, '', 'say');
+  const msg = s.message(424);
+  const span = from => `${num(from)}${P ? '–' : ' to '}${num(from + 999)}`;
   let next, up;
   const label = () => { counter.sub.textContent = up ? `next range: ${num(next)}` : 'down'; };
   const servers = [0, 1, 2].map(i => {
-    const x = 30 + i * 265, id = 's' + i;
-    s.node(id, 3, x, 220, 210, 62, `Server ${i + 1}`, '');
-    s.edge(id, `M${350 + i * 50} 92 ${x + 105} 216`, { both: true });
-    svgEl(svgEl(s.base, 'g', { class: 'k1' }), 'rect', { class: 'shape', x, y: 300, width: 210, height: 24, rx: 3 });
-    const bar = svgEl(s.top, 'rect', { x: x + 3, y: 303, width: 0, height: 18, fill: 'var(--hot)' });
-    return { id, i, bar, n: s.nodes[id], range: s.text(x + 105, 348, ''), last: s.text(x + 105, 374, '', 'say'), gen: 0 };
+    const w = P ? 114 : 210, x = P ? 4 + i * 119 : 30 + i * 265, y = P ? 190 : 220, id = 's' + i;
+    s.node(id, 3, x, y, w, 62, `Server ${i + 1}`, '');
+    s.edge(id, `M${P ? 60 + i * 45 : 350 + i * 50} 92 ${x + w / 2} ${y - 4}`, { both: true });
+    svgEl(svgEl(s.base, 'g', { class: 'k1' }), 'rect', { class: 'shape', x, y: y + 80, width: w, height: 24, rx: 3 });
+    const bar = svgEl(s.top, 'rect', { x: x + 3, y: y + 83, width: 0, height: 18, fill: 'var(--hot)' });
+    return { id, i, bar, n: s.nodes[id], range: s.text(x + w / 2, y + 128, ''), last: s.text(x + w / 2, y + (P ? 149 : 154), '', P ? 'tight' : 'say'), code: P && s.text(x + w / 2, y + 167, '', 'tight'), full: w - 6, gen: 0 };
   });
   const run = async (v, first) => {
     const g = ++v.gen, live = () => g === v.gen;
     for (;;) {
       if (first) { v.start = v.i * 1000 + 1; } else {
-        v.n.sub.textContent = 'needs a range'; v.last.textContent = ''; v.range.textContent = ''; v.bar.setAttribute('width', 0);
+        v.n.sub.textContent = 'needs a range'; v.last.textContent = ''; v.range.textContent = ''; if (P) v.code.textContent = ''; v.bar.setAttribute('width', 0);
         await s.send(v.id, 'more?', { rev: true, ms: 600 }); if (!live()) return;
-        while (!up) { v.n.sub.textContent = 'waiting for counter'; await s.wait(100); if (!live()) return; }
+        while (!up) { v.n.sub.textContent = P ? 'waiting' : 'waiting for counter'; await s.wait(100); if (!live()) return; }
         v.start = next; next += 1000; label(); s.pulse('counter', 300);
-        await s.send(v.id, `${num(v.start)} to ${num(v.start + 999)}`, { ms: 800 }); if (!live()) return;
+        await s.send(v.id, span(v.start), { ms: 800 }); if (!live()) return;
       }
       const from = first ? [.55, .2, .02][v.i] : 0;
       first = false;
-      v.n.sub.textContent = 'counting by itself'; v.range.textContent = `${num(v.start)} to ${num(v.start + 999)}`;
+      v.n.sub.textContent = P ? 'counting' : 'counting by itself'; v.range.textContent = span(v.start);
       await s.tween(9000 * (1 - from), p => {
         if (!live()) return;
         const f = from + (1 - from) * p;
         v.used = Math.max(1, Math.round(f * 1000));
-        v.last.textContent = `${num(v.start + v.used - 1)} = ${code(v.start + v.used - 1)}`;
-        v.bar.setAttribute('width', 204 * f);
+        const id = v.start + v.used - 1;
+        v.last.textContent = P ? `${num(id)} =` : `${num(id)} = ${code(id)}`;
+        if (P) v.code.textContent = code(id);
+        v.bar.setAttribute('width', v.full * f);
       });
       if (!live()) return;
     }
@@ -145,7 +150,7 @@ const num = n => n.toLocaleString('en-US');
   const crash = async v => {
     if (s.paused) s.setPaused(false);
     const g = ++v.gen, lost = v.range.textContent ? 1000 - v.used : 0;
-    v.n.cls('dead'); v.n.sub.textContent = 'crashed'; v.range.textContent = ''; v.last.textContent = `${num(lost)} IDs lost`;
+    v.n.cls('dead'); v.n.sub.textContent = 'crashed'; v.range.textContent = ''; v.last.textContent = `${num(lost)} IDs lost`; if (P) v.code.textContent = '';
     msg.textContent = `Server ${v.i + 1} forgot its range. ${num(lost)} IDs are never used, and nothing clashes.`;
     await s.wait(2200); if (g !== v.gen) return;
     v.n.cls('dead', false); run(v);
@@ -163,13 +168,13 @@ const num = n => n.toLocaleString('en-US');
   next = 3001; up = true; label();
   msg.textContent = 'Watch what happens when a bar fills up.';
   servers.forEach(v => run(v, true));
-  servers.forEach(v => { v.range.textContent = `${num(v.start)} to ${num(v.start + 999)}`; });
-}
+  servers.forEach(v => { v.range.textContent = span(v.start); });
+});
 
 /* 5. Consistent hashing against hash % N */
-{
-  const s = new Stage('ring', 380, 'Adding a node moves few keys on a hash ring, but most keys with hash modulo N.');
-  const CX = 170, CY = 190, R = 118, names = 'ABCDEF';
+scene(P => {
+  const s = new Stage('ring', P ? 590 : 380, 'Adding a node moves few keys on a hash ring, but most keys with hash modulo N.');
+  const CX = P ? 180 : 170, CY = P ? 162 : 190, R = P ? 112 : 118, GX = P ? 7 : 380, GAP = P ? 29 : 33, names = 'ABCDEF';
   const spots = [20, 140, 260, 80, 200, 320];                       // where each node sits on the ring, degrees
   const keys = [...Array(24)].map((_, i) => (i * 2654435761 % 2 ** 32) >>> 0);
   const at = (deg, r) => [CX + r * Math.sin(deg * Math.PI / 180), CY - r * Math.cos(deg * Math.PI / 180)];
@@ -184,14 +189,14 @@ const num = n => n.toLocaleString('en-US');
   const degs = keys.map((k, i) => (i * 15 + 7 + k % 5) % 360);
   const dots = degs.map(d => { const [cx, cy] = at(d, R + 32); return svgEl(s.top, 'circle', { cx, cy, r: 6 }); });
   const grid = (y, title) => {
-    svgEl(s.top, 'text', { x: 380, y, class: 'say start' }, title);
+    svgEl(s.top, 'text', { x: GX, y, class: 'say start' }, title);
     const cells = keys.map((_, i) => {
-      const x = 380 + i % 12 * 33, cy = y + 14 + Math.floor(i / 12) * 33;
-      return { box: svgEl(s.top, 'rect', { x, y: cy, width: 28, height: 28, rx: 3, style: 'fill:none' }), t: svgEl(s.top, 'text', { x: x + 14, y: cy + 20, class: 'say' }) };
+      const x = GX + i % 12 * GAP, cy = y + 14 + Math.floor(i / 12) * GAP;
+      return { box: svgEl(s.top, 'rect', { x, y: cy, width: GAP - 5, height: GAP - 5, rx: 3, style: 'fill:none' }), t: svgEl(s.top, 'text', { x: x + (GAP - 5) / 2, y: cy + GAP / 2 + 3.5, class: 'say' }) };
     });
-    return { cells, out: svgEl(s.top, 'text', { x: 380, y: y + 106, class: 'say start' }) };
+    return { cells, out: svgEl(s.top, 'text', { x: GX, y: y + 2 * GAP + (P ? 34 : 40), class: 'say start' }) };
   };
-  const g1 = grid(50, 'Ring: go clockwise to the next node'), g2 = grid(230, 'hash % N');
+  const g1 = grid(P ? 350 : 50, 'Ring: go clockwise to the next node'), g2 = grid(P ? 482 : 230, 'hash % N');
   let n = 3, old = null;
   const ringOwner = d => { let best = 0, gap = 999; for (let i = 0; i < n; i++) { const x = (spots[i] - d + 360) % 360; if (x < gap) { gap = x; best = i; } } return best; };
   const draw = () => {
@@ -220,16 +225,17 @@ const num = n => n.toLocaleString('en-US');
   s.button('Add a node', user(1)); s.button('Remove a node', user(-1));
   draw();
   (async () => { await s.wait(2500); go(1); })();
-}
+});
 
 /* 6. Cache stampede */
-{
-  const s = new Stage('stampede', 330, 'Without a lock every request goes to the database. With a lock one goes and the rest wait.');
-  s.node('app', 3, 250, 105, 150, 120, 'API + Redis', '');
-  s.node('db', 5, 620, 95, 150, 140, 'DynamoDB', '');
-  s.edge('db', 'M404 165H616', { both: true });
-  const msg = s.text(400, 306, '', 'say');
-  const N = 14, home = i => [40 + i % 2 * 34, 40 + Math.floor(i / 2) * 38];
+scene(P => {
+  const s = new Stage('stampede', P ? 420 : 330, 'Without a lock every request goes to the database. With a lock one goes and the rest wait.');
+  s.node('app', 3, ...(P ? [95, 140, 170, 84] : [250, 105, 150, 120]), 'API + Redis', '');
+  s.node('db', 5, ...(P ? [95, 314, 170, 100] : [620, 95, 150, 140]), 'DynamoDB', '');
+  s.edge('db', P ? 'M180 228V310' : 'M404 165H616', { both: true });
+  const msg = s.message(306);
+  const atDb = P ? [180, 296] : [600, 165], atApp = P ? [180, 242] : [418, 165];
+  const N = 14, home = i => P ? [48 + i % 7 * 44, 20 + Math.floor(i / 7) * 30] : [40 + i % 2 * 34, 40 + Math.floor(i / 2) * 38];
   const { app, db } = s.nodes;
   const play = lock => s.loop(async () => {
     s.reset();
@@ -237,20 +243,20 @@ const num = n => n.toLocaleString('en-US');
     const ps = [...Array(N)].map((_, i) => { const p = s.packet(); p.at(...home(i)); return p; });
     const move = (i, a, b, ms, delay = 0) => s.wait(delay + 1).then(() => s.tween(ms, t => { const e = ease(t); ps[i].at(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e); }));
     const all = f => Promise.all(ps.map((_, i) => f(i)));
-    const wall = i => [218 - i % 2 * 24, 52 + Math.floor(i / 2) * 38];
-    const dbIn = i => [602 - i % 2 * 20, 110 + Math.floor(i / 2) * 18];
+    const wall = i => P ? [72 + i % 7 * 36, 126 - Math.floor(i / 7) * 20] : [218 - i % 2 * 24, 52 + Math.floor(i / 2) * 38];
+    const dbIn = i => P ? [120 + i % 7 * 20, 300 - Math.floor(i / 7) * 18] : [602 - i % 2 * 20, 110 + Math.floor(i / 2) * 18];
     await s.wait(1100);
     app.sub.textContent = 'entry expired'; app.cls('dead');
     await s.wait(900);
     await all(i => move(i, home(i), wall(i), 600, i * 35));
     if (lock) {
       msg.textContent = 'First one takes the lock. The rest wait.'; app.sub.textContent = 'locked';
-      await move(0, wall(0), [600, 165], 900);
+      await move(0, wall(0), atDb, 900);
       db.sub.textContent = '1 query'; await s.pulse('db', 600);
-      await move(0, [600, 165], [418, 165], 800);
+      await move(0, atDb, atApp, 800);
       app.cls('dead', false); app.sub.textContent = 'filled again'; msg.textContent = 'Entry is back. Everyone reads it from Redis.';
       await s.pulse('app', 500);
-      await all(i => move(i, i ? wall(i) : [418, 165], home(i), 600, i * 30));
+      await all(i => move(i, i ? wall(i) : atApp, home(i), 600, i * 30));
     } else {
       msg.textContent = 'Nobody finds it, so all of them go to the DB.';
       await all(i => move(i, wall(i), dbIn(i), 900, i * 45));
@@ -260,26 +266,29 @@ const num = n => n.toLocaleString('en-US');
     await s.wait(900);
   });
   s.choice([[false, 'No lock'], [true, 'Lock per key']], play)(false);
-}
+});
 
 /* 7. What gets past the cache */
-{
-  const s = new Stage('misses', 300, 'Reads arrive at Redis. Hits turn back, misses go on to DynamoDB.');
-  s.node('redis', 4, 330, 70, 140, 130, 'Redis', '');
-  s.node('db', 5, 640, 70, 140, 130, 'DynamoDB', '');
-  s.edge('db', 'M474 142H636');
-  const inTxt = s.text(110, 240, '', 'big'), outTxt = s.text(710, 240, '', 'big');
-  s.text(110, 264, 'reads/s come in'); s.text(710, 264, 'reads/s reach the DB');
+scene(P => {
+  const s = new Stage('misses', P ? 386 : 300, 'Reads arrive at Redis. Hits turn back, misses go on to DynamoDB.');
+  s.node('redis', 4, ...(P ? [14, 70, 150, 104] : [330, 70, 140, 130]), 'Redis', '');
+  s.node('db', 5, ...(P ? [14, 270, 150, 110] : [640, 70, 140, 130]), 'DynamoDB', '');
+  s.edge('db', P ? 'M89 178V266' : 'M474 142H636');
+  const [ix, iy, ox, oy] = P ? [264, 120, 264, 324] : [110, 240, 710, 240];
+  const inTxt = s.text(ix, iy, '', 'big'), outTxt = s.text(ox, oy, '', 'big');
+  s.text(ix, iy + 24, 'reads/s come in'); s.text(ox, oy + 24, 'reads/s reach the DB');
   let hit = 99, load = 10, debt = .6;
   const one = async () => {
-    const y = 85 + Math.random() * 105, p = s.packet();
-    await s.tween(900, t => p.at(-10 + 330 * t, y));
+    // on a phone the reads fall from the top, so along and across change places
+    const mid = P ? 89 : 142, y = P ? 34 + Math.random() * 110 : 85 + Math.random() * 105, p = s.packet(), at = (a, b) => P ? p.at(b, a) : p.at(a, b);
+    const [edge, out, end] = P ? [62, 180, 262] : [320, 480, 635];
+    await s.tween(900, t => at(-10 + (edge + 10) * t, y));
     debt += (100 - hit) / 100;
     if (debt >= 1) {
       debt--; p.classList.add('bad');
-      await s.tween(1300, t => p.at(480 + 155 * t, 142 + (y - 142) * .3 * (1 - t)));
+      await s.tween(1300, t => at(out + (end - out) * t, mid + (y - mid) * .3 * (1 - t)));
       p.remove(); s.pulse('db', 250);
-    } else { await s.tween(600, t => { p.at(320 - 200 * t, y); p.style.opacity = 1 - t; }); p.remove(); }
+    } else { await s.tween(600, t => { at(edge - (P ? 50 : 200) * t, y); p.style.opacity = 1 - t; }); p.remove(); }
   };
   const show = () => {
     inTxt.textContent = num(120000 * load); outTxt.textContent = num(Math.round(120000 * load * (100 - hit) / 100));
@@ -288,4 +297,4 @@ const num = n => n.toLocaleString('en-US');
   s.choice([[1, 'Today'], [10, '10 times']], v => { load = v; show(); })(10);
   s.choice([[90, '90% hits'], [99, '99%'], [99.9, '99.9%']], v => { hit = v; show(); })(99);
   (async () => { for (;;) { await s.wait(load === 10 ? 45 : 200); one(); } })();
-}
+});

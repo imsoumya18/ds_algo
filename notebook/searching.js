@@ -2,7 +2,7 @@
 const num = n => n.toLocaleString('en-US');
 
 /* 1. Linear search */
-{
+scene(P => {
   const s = new Stage('linear-fig', 170, 'Linear search checks each element from the left.');
   const vct = [-2, 7, 2, 95, -76], row = arrayRow(s, vct), pi = pointer(s, row, 'i', 74, false, 'var(--hot)');
   tracer(s, {
@@ -19,7 +19,7 @@ const num = n => n.toLocaleString('en-US');
     },
     draw(f) { pi(f.i); vct.forEach((_, j) => row.mark(j, f.i === null || j < f.i ? 'out' : j > f.i ? '' : f.hit ? 'hit' : 'look')); },
   });
-}
+});
 
 // lo, mid and hi over an array
 function halves(id, label, vct) {
@@ -34,7 +34,7 @@ function halves(id, label, vct) {
 }
 
 /* 2. Binary search */
-{
+scene(P => {
   const vct = [3, 7, 9, 11, 17, 39], [s, draw] = halves('binary-fig', 'Binary search halves the range between lo and hi.', vct);
   tracer(s, {
     draw,
@@ -53,17 +53,17 @@ function halves(id, label, vct) {
       return f;
     },
   });
-}
+});
 
 /* 3. How fast the rest shrinks */
-{
+scene(P => {
   const s = new Stage('race-fig', 280, 'After the same number of looks, linear search has barely started while binary search is done.');
-  const W = 700, line = (y, name, colour) => {
-    s.text(50, y, name, 'say start');
-    svgEl(s.base, 'rect', { x: 50, y: y + 12, width: W, height: 34, rx: 4, class: 'shape', style: 'fill:none;stroke:var(--ink)' });
-    return { bar: svgEl(s.top, 'rect', { x: 52, y: y + 14, height: 30, width: W - 4, fill: colour }), left: s.text(50, y + 68, '', 'start') };
+  const X = P ? 8 : 50, W = P ? 344 : 700, line = (y, name, colour) => {
+    s.text(X, y, name, 'say start');
+    svgEl(s.base, 'rect', { x: X, y: y + 12, width: W, height: 34, rx: 4, class: 'shape', style: 'fill:none;stroke:var(--ink)' });
+    return { bar: svgEl(s.top, 'rect', { x: X + 2, y: y + 14, height: 30, width: W - 4, fill: colour }), left: s.text(X, y + 68, '', 'start') };
   };
-  const step = s.text(400, 34, '', 'big'), a = line(74, 'Linear, still to check', 'var(--p1)'), b = line(188, 'Binary, still to check', 'var(--p3)');
+  const step = s.text(P ? 180 : 400, 34, '', 'big'), a = line(74, 'Linear, still to check', 'var(--p1)'), b = line(188, 'Binary, still to check', 'var(--p3)');
   s.choice([[16, '16'], [1000, '1 thousand'], [1e6, '1 million'], [1e9, '1 billion']], n => s.loop(async () => {
     let bin = n, lin = n, k = 0;
     const show = () => {
@@ -76,4 +76,4 @@ function halves(id, label, vct) {
     a.left.textContent = lin ? `${num(lin)} left, it needs ${num(n)} looks` : 'done';
     await s.wait(2500);
   }))(16);
-}
+});

@@ -55,7 +55,8 @@ button { font: inherit; cursor: pointer; }
 figure { background: var(--fig, transparent); border: var(--figb, 0); border-radius: var(--figr, 0); padding: 16px; margin-block: 20px; }
 figure .scroll { overflow-x: auto; }
 figure .row { margin-top: 0; }
-svg.stage { display: block; width: 100%; min-width: 620px; height: auto; }
+svg.stage { display: block; width: 100%; min-width: 600px; height: auto; }
+svg.stage.phone { min-width: 0; max-width: 460px; margin: 14px auto 0; }
 svg.stage text { font-family: var(--font); font-size: 15px; fill: var(--soft); text-anchor: middle; }
 svg.stage .title { font-size: 17px; font-weight: 700; fill: var(--nt); }
 svg.stage .sub { fill: var(--nt); font-size: 14px; }
@@ -80,6 +81,10 @@ svg.stage .packet text { fill: var(--hott); font-size: 14px; font-weight: 700; }
 .steps li { transition: opacity .2s; }
 .playing .steps li { opacity: .5; }
 .playing .steps li.now { opacity: 1; font-weight: 700; }
+
+svg.stage .tight { fill: var(--ink); font-size: 14px; }
+/* a label that sits on top of an arrow */
+svg.stage .over { paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
 
 /* cover mode */
 .covering .k:not(.seen) {
@@ -179,6 +184,8 @@ section:nth-of-type(5n) { --hl: #d3bdff; }
   .sheet { padding: 32px 16px 120px; }
   h1 { font-size: 36px; } h2 { font-size: 27px; }
   figure { padding: 12px 8px; }
+  .src { font-size: 12.5px; }
+  .src span { width: auto; white-space: pre-wrap; padding-left: calc(8px + 4ch); text-indent: -4ch; }   /* long lines wrap, a little indented */
   table, tbody, tr, td { display: block; }
   thead { display: none; }
   td, td + td { border: 0; padding: 0; }
@@ -194,5 +201,5 @@ section:nth-of-type(5n) { --hl: #d3bdff; }
 /* credit, always in the top right corner */
 .by { position: fixed; top: 12px; right: 14px; z-index: 20; padding: 2px 11px; font-size: 15px; background: #fffefb; border: 1.5px solid var(--ink); border-radius: 8px; }
 .by a { color: inherit; font-weight: 700; }
-@media (max-width: 560px) { .by { top: 8px; right: 8px; padding: 0 8px; font-size: 13px; } }
+@media (max-width: 560px) { .by { top: 8px; right: 8px; padding: 0 8px; font-size: 13px; } .sheet { padding-top: 48px; } }
 @media print { .by { position: static; } }
