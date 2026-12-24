@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. URL shortener</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Sections">
+  <a href="#req" class="k2">Requirements</a>
+  <a href="#est" class="k5">Estimation</a>
+  <a href="#api" class="k4">API</a>
+  <a href="#hld" class="k3">HLD</a>
+  <a href="#deep" class="k6">Deep dive</a>
+  <a href="#recap" class="k2">Recap</a>
+  <a href="#talk" class="k5">Interview</a>
+</nav>
+
+<main class="sheet">
+<header>
+<a class="back" href="./">Home</a> / <a class="back" href="design.html">System design</a>
+<h1><span>URL shortener</span></h1>
+<p>Long link in, 7-character link out. Opening the short link sends you to the long one. (TinyURL, bit.ly)</p>
+<div class="row"><button class="pen" id="cover" aria-pressed="false">Cover the answers</button></div>
+
+</header>
+
+<section id="req">
+<h2><span>Requirements</span></h2>
+<h3>Functional</h3>
+<aside class="note careful"><b>Scale comes first</b> Ask how many links a day before any calculation. Every later number depends on it.</aside>
+<ul>
+  <li>Give a long URL, get a short one.</li>
+  <li>Open the short one, get redirected to the long one.</li>
+  <li>Links expire after <span class="k">5 years</span>.</li>
+  <li class="soft">Left out: custom aliases, click analytics, user accounts.</li>
+</ul>
+<h3>Non-functional</h3>
+<aside class="note careful"><b>"Fast" is not a requirement</b> "Low latency, high availability" means nothing without a number. Write 100 ms, 99.99%.</aside>
+<aside class="note"><b>p99 and 99.99%</b> p99 = 99 of 100 requests are faster than this. 99.99% up = about 52 minutes down in a year. 99.9% is almost 9 hours.</aside>
+<ul>
+  <li>100M new links a day. Reads to writes <span class="k">100 : 1</span>, as a link is made once and clicked many times.</li>
+  <li>Redirect p99 under <span class="k">100 ms</span>.</li>
+  <li>Availability <span class="k">99.99%</span>. If we are down, every page that used our links is broken.</li>
+  <li>Eventual consistency is fine. A new link can take a few hundred ms to start working.</li>
+</ul>
+
+</section>
+
+<section id="est">
+<h2><span>Estimation</span></h2>
+<aside class="note careful"><b>Bytes, not KB</b> One row is about 500 <u>bytes</u>. With 500 KB you get 90 PB in place of 90 TB.</aside>
+<aside class="note"><b>Quick maths</b> A day is about 100,000 seconds. So 1M a day is roughly 12 per second.</aside>
+<table>
+  <thead><tr><th>What</th><th>Working</th><th>Answer</th><th>So</th></tr></thead>
+  <tbody>
+  <tr><td>Writes</td><td>100M ÷ 86,400 s</td><td><span class="k">~1,200 /s</span></td><td>easy</td></tr>
+  <tr><td>Reads</td><td>1,200 × 100</td><td><span class="k">~120,000 /s</span></td><td>need a cache</td></tr>
+  <tr><td>Links alive</td><td>100M × 365 × 5</td><td><span class="k">~180 billion</span></td><td>need a big ID space</td></tr>
+  <tr><td>Storage</td><td>180B × 500 bytes</td><td><span class="k">~90 TB</span></td><td>DB must scale out</td></tr>
+  <tr><td>Cache</td><td>20% of a month's links<br>600M × 500 bytes</td><td><span class="k">~300 GB</span></td><td>a few Redis nodes</td></tr>
+  </tbody>
+</table>
+<aside class="note"><b>Why 20% for the cache?</b> 80/20 rule: a few links get most of the clicks. The 99% hit rate below is our guess, to be measured later.</aside>
+<p><b>Length of the code.</b> Base62 = 0-9, A-Z, a-z.</p>
+<ul>
+  <li>6 characters: 62<sup>6</sup> = 57 billion. Less than 180 billion, not enough.</li>
+  <li>7 characters: 62<sup>7</sup> = <span class="k">3.5 trillion</span>. Enough, about 19 times over.</li>
+</ul>
+<p>If 99% of reads hit the cache, the DB sees only 1% of 120,000 = <span class="k">1,200 reads/s</span>.</p>
+
+</section>
+
+<section id="api">
+<h2><span>API design</span></h2>
+<aside class="note careful"><b>Never create with GET</b> GET should not change anything. Browsers and bots open GET links on their own, and would create links by accident.</aside>
+<aside class="note"><b>Idempotent</b> Doing it twice = doing it once. GET is safe to retry. A retried POST here makes a second short link.</aside>
+<div class="code"><b>POST /urls</b>
+	{ "long_url": "https://..." }
+	<span class="k">201</span>  { "short_url": "https://tiny.url/aB3xK9z" }
+	<span class="k">400</span>  not a valid URL
+	<span class="k">429</span>  too many requests
+
+<b>GET /{code}</b>
+	<span class="k">301</span>  Location: the long URL
+	<span class="k">404</span>  unknown or expired</div>
+<aside class="note careful"><b>301 outlives the link</b> A browser can remember a 301 even after the link expires. Send Cache-Control: <span class="nb">max-age</span>, no longer than the life left in the link.</aside>
+<p><b>301 or 302?</b> 301 is permanent, so <span class="k">the browser remembers it</span> and repeat clicks never reach us. Less load. 302 comes to us every time, which is needed only if we count clicks.</p>
+<figure id="redirect"></figure>
+
+</section>
+
+<section id="hld">
+<h2><span>High level design</span></h2>
+<aside class="note careful"><b>Two easy misses</b> Load balancer pointing at "endpoints", with no API servers drawn. And a "generate code" box that nobody calls.</aside>
+<aside class="note"><b>Stateless</b> The server remembers nothing between requests, so any server can take any request. Adding or losing one is easy.</aside>
+<aside class="note"><b>Active-active or standby</b> Active-active: both work all the time. Standby: one works, the other takes over if it dies.</aside>
+<figure id="hld-fig"></figure>
+<div class="steps" id="hld-steps">
+  <ol data-for="create">
+    <li>POST reaches any API server through the load balancer.</li>
+    <li>Server takes the next ID from the range it already holds and turns it into Base62. It asks the ID service only when the range runs out.</li>
+    <li>Saves code, long URL and expiry in DynamoDB. Returns 201.</li>
+  </ol>
+  <ol data-for="hit" hidden>
+    <li>GET /{code} reaches any API server.</li>
+    <li>Code is in Redis, takes about 1 ms. Returns 301. DB is not touched.</li>
+  </ol>
+  <ol data-for="miss" hidden>
+    <li>GET /{code} reaches any API server.</li>
+    <li>Looks in Redis, not there.</li>
+    <li>Reads it from DynamoDB. If missing or expired, 404.</li>
+    <li>Puts it in Redis for next time. Returns 301.</li>
+  </ol>
+</div>
+<p>A new link is not put in the cache on create, because <span class="k">it may never be clicked</span>.</p>
+
+</section>
+
+<section id="deep">
+<h2><span>Deep dive</span></h2>
+
+<h3>Making codes that never clash</h3>
+<aside class="note"><b>Clashes come early</b> Even with 3.5 trillion codes, random ones clash after only about 2 million links. Same maths as shared birthdays in a class.</aside>
+<ul>
+  <li>Hash the URL and cut to 7 characters: cut hashes <span class="k">collide</span>, so every write needs a DB check first.</li>
+  <li>One global counter: no clash, but every write waits on it.</li>
+  <li><b>Counter that gives out ranges:</b> each server gets its own <span class="k">block of 1,000 IDs</span> and counts inside it by itself. This is what we use.</li>
+</ul>
+<aside class="note careful"><b>The server holds the range</b> Not the counter. Many counters that all ask one main counter on every write is still one bottleneck.</aside>
+<aside class="note careful"><b>Don't "increment" a hash</b> SHA-256 is not a counter. Either hash the URL, or count and convert to Base62.</aside>
+<aside class="note"><b>Snowflake ID</b> Time + machine number + sequence. Needs no counter service, but clocks must agree, and 64 bits makes 11 characters, not 7.</aside>
+<figure id="ranges"></figure>
+<ul>
+  <li>1,200 writes/s ÷ 1,000 = <span class="k">1.2 calls/s</span> to the counter. Nothing.</li>
+  <li>Counter goes down: servers continue with the range they hold, standby takes over.</li>
+  <li>Only one counter is active at a time. Two could give the <span class="k">same range twice</span>.</li>
+  <li>Server crashes: at most 1,000 IDs wasted, out of 3.5 trillion.</li>
+</ul>
+<p><b>ID to code.</b> Divide by 62, note the remainder, repeat with the quotient. Remainders are the characters, last one first.</p>
+<aside class="note careful"><b>Codes in order can be guessed</b> ID 5 is next to ID 6, so anyone can walk through all links. If that matters, scramble the ID with a reversible function first. Still unique.</aside>
+<aside class="note"><b>Why not Base64?</b> Its two extra characters are + and /, and both mean something else inside a URL.</aside>
+<figure id="base62"></figure>
+
+<h3>Database</h3>
+<aside class="note careful"><b>"It is simple" is not a reason</b> MySQL because it is familiar explains nothing. Start from the query: what do we look up, and by what?</aside>
+<p>Only one kind of query: <span class="k">code in, long URL out</span>. No joins, no ranges, no transactions. And 90 TB, so it has to scale out. A key-value store fits: <b>DynamoDB</b>.</p>
+<aside class="note"><b>Partition key</b> DynamoDB hashes this key to pick the machine. So even codes made in order spread evenly.</aside>
+<table>
+  <thead><tr><th>Field</th><th>Holds</th></tr></thead>
+  <tbody>
+  <tr><td>short_code</td><td>partition key, aB3xK9z</td></tr>
+  <tr><td>long_url</td><td>https://...</td></tr>
+  <tr><td>created_at</td><td>time it was made</td></tr>
+  <tr><td>ttl</td><td>created_at + 5 years</td></tr>
+  </tbody>
+</table>
+<aside class="note"><b>Eventually consistent read</b> The default in DynamoDB. May miss a write made just now, but costs half. Fine for us.</aside>
+<ul>
+  <li><b>We give up</b> ad-hoc queries. Not needed here.</li>
+  <li><b>Expiry:</b> DynamoDB deletes by ttl on its own, but <span class="k">late, it can take days</span>. So also check ttl on every read.</li>
+  <li><b>Same long URL twice?</b> Gives two codes. Finding duplicates needs an index on long_url over 180 billion rows, to save a few bytes.</li>
+</ul>
+
+<h3>Cache</h3>
+<aside class="note"><b>Cache-aside or write-through</b> Write-through also fills the cache on every write. Here that wastes memory on links nobody opens.</aside>
+<aside class="note careful"><b>Codes that don't exist</b> They are never in the cache, so a bot trying random codes hits the DB each time. Cache "not found" too, for a minute.</aside>
+<ul>
+  <li><b>Cache-aside:</b> the app checks Redis, on a miss reads the DB and fills Redis.</li>
+  <li><b>LRU:</b> when full, drop what was not used for the longest time.</li>
+  <li><b>TTL</b> never longer than the life left in the link.</li>
+  <li><b>Which node has the key?</b> With hash % N, adding one node moves <span class="k">almost every key</span>. Consistent hashing moves only about <span class="k">1/N</span>. Redis Cluster gets the same result with 16,384 fixed slots shared between nodes.</li>
+  <li>Each node has a primary and replicas.</li>
+  <li><b>Why Redis, not Memcached?</b> Redis has <span class="k">replication and failover</span> built in. Memcached has neither.</li>
+</ul>
+<aside class="note"><b>Virtual nodes</b> Put each node on the ring at 100+ places, not one. Load is more even, and a dead node's keys go to all the others, not just one.</aside>
+<figure id="ring"></figure>
+<p><b>Cache stampede.</b> A viral link's entry expires and 50,000 requests go to the DB together. Fix: <span class="k">a lock per key</span>, so one request refills and the rest wait. Also add a little randomness to TTLs so hot keys don't expire together.</p>
+<aside class="note"><b>Jitter</b> Not every TTL 24 h exactly, but 24 h plus or minus a random 10%. Then they don't all expire in the same second.</aside>
+<figure id="stampede"></figure>
+
+<h3>When something fails</h3>
+<aside class="note"><b>Circuit breaker</b> After many failures, stop calling the DB for some seconds and fail at once. It gets time to recover.</aside>
+<aside class="note careful"><b>Retrying at once</b> If all servers retry together, a slow DB becomes a dead DB. Wait longer each time, plus some randomness. And retry only reads, as a repeated POST makes a second link.</aside>
+<table>
+  <thead><tr><th>What fails</th><th>What saves us</th></tr></thead>
+  <tbody>
+  <tr><td>Load balancer</td><td><span class="k">the other active one</span></td></tr>
+  <tr><td>API server</td><td><span class="k">stateless, so traffic goes to the others</span></td></tr>
+  <tr><td>ID service</td><td><span class="k">servers still hold ranges, standby takes over</span></td></tr>
+  <tr><td>Redis primary</td><td><span class="k">replica is promoted</span></td></tr>
+  <tr><td>DynamoDB slow</td><td><span class="k">cache serves 99%, timeout + circuit breaker for the rest</span></td></tr>
+  <tr><td>Whole zone</td><td><span class="k">everything runs in 2 or more zones</span></td></tr>
+  </tbody>
+</table>
+
+<h3>10 times the traffic</h3>
+<p>1.2M reads/s and 12,000 writes/s. API servers: add more. Writes: fine, make the range 10,000. What hurts is <span class="k">cache misses</span>: 1% of 1.2M = 12,000 DB reads/s. Cheapest fix first:</p>
+<aside class="note careful"><b>"Scale the cache" is vague</b> More <u>memory</u> means fewer misses. More <u>nodes</u> means more reads served. Different problems. Find which one you have.</aside>
+<ol>
+  <li><span class="k">More cache memory.</span> Hit rate 99% to 99.9% brings DB reads back to 1,200/s.</li>
+  <li><span class="k">More Redis nodes</span>, to serve the reads themselves.</li>
+  <li><span class="k">More DynamoDB read capacity</span>, or DAX, its own cache. Last.</li>
+</ol>
+<figure id="misses"></figure>
+
+<h3>What to watch</h3>
+<aside class="note careful"><b>"Alert at 90%" of what?</b> Name the metric, the limit, and the first thing to check.</aside>
+<ul>
+  <li>Redirect p99, alert at 50 ms so there is time before 100.</li>
+  <li>Cache hit rate, alert <span class="k">below 98%</span>. First check: did a Redis node die?</li>
+  <li>5xx rate under <span class="k">0.01%</span>, to match 99.99% availability.</li>
+  <li>DynamoDB capacity used, alert at 80%.</li>
+  <li><b>To find the cause:</b> a trace ID on every request, logs in one place, one dashboard for each part.</li>
+</ul>
+
+<h3>When the cache hit rate drops below 98%</h3>
+<ol>
+  <li>Look for a dead Redis node.</li>
+  <li>Check that its replica was promoted.</li>
+  <li>Watch DynamoDB capacity while the new node fills up.</li>
+  <li>Close to the limit? Raise the capacity for some time.</li>
+</ol>
+
+<h3>Later versions</h3>
+<ul>
+  <li><b>Click analytics:</b> change 301 to <span class="k">302</span>, send each click to Kafka, count them later in the background.</li>
+  <li><b>Rate limit</b> per IP at the gateway.</li>
+  <li><b>Malware scan</b> of submitted URLs. Short links hide where they go.</li>
+</ul>
+</section>
+
+<section id="recap">
+<h2><span>60-second recap</span></h2>
+<table class="recap">
+  <tbody>
+  <tr><td>Create</td><td>Load balancer, API server, <span class="k">next ID from its own range</span>, Base62, DynamoDB with 5-year TTL, 201</td></tr>
+  <tr><td>Open</td><td>Load balancer, API server, <span class="k">Redis</span>, on a miss DynamoDB and fill Redis, 301</td></tr>
+  <tr><td>Numbers</td><td><span class="k">1,200</span> writes/s, <span class="k">120,000</span> reads/s, 180 billion links, 90 TB, 62<sup>7</sup> = 3.5 trillion, 300 GB cache</td></tr>
+  <tr><td>IDs</td><td>One counter (active + standby), <span class="k">1,000 IDs per server</span>, 1.2 calls/s</td></tr>
+  <tr><td>Cache</td><td>Cache-aside, LRU, consistent hashing, primary + replicas, <span class="k">lock against a stampede</span></td></tr>
+  <tr><td>10 times</td><td>12,000 misses/s: <span class="k">more memory, then more nodes, then DB</span></td></tr>
+  <tr><td>Watch</td><td>p99 under 100 ms, hit rate over 98%, 5xx under 0.01%</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="talk">
+<h2><span>In the interview</span></h2>
+<p><b>About 40 minutes:</b> requirements 5, estimation 3, API 3, HLD 8, deep dive 15, running it 5.</p>
+<aside class="note"><b>How to give a reason</b> "I chose X because we look things up by ___. We lose Y, but we don't need it here." And state your assumptions, "I'll target 99.99%, OK?", don't ask for permission.</aside>
+<h3>Mistakes I made while talking</h3>
+<ul>
+  <li>Went to estimation without asking the scale.</li>
+  <li>Guessed reads to writes as 3 : 1. For a link shortener it is nearer 100 : 1.</li>
+  <li>Stopped at writes/s and never worked out reads/s.</li>
+  <li>Wrote 12,00,00. Say 120,000, or 120K.</li>
+  <li>Went silent while drawing. Say what each box is and why it is there.</li>
+  <li>Said master/slave. Say primary/replica.</li>
+  <li>Knew consistent hashing and cache-aside, but did not name them until asked.</li>
+</ul>
+</section>
+</main>
+
+<script src="notebook.js"></script>
+<script src="tinyurl.js"></script>
+</body>
+</html>

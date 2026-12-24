@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. Rate limiter</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Sections">
+  <a href="#req" class="k2">Requirements</a>
+  <a href="#est" class="k5">Estimation</a>
+  <a href="#api" class="k4">API</a>
+  <a href="#hld" class="k3">HLD</a>
+  <a href="#deep" class="k6">Deep dive</a>
+  <a href="#recap" class="k2">Recap</a>
+  <a href="#talk" class="k5">Interview</a>
+</nav>
+
+<main class="sheet">
+<header>
+<a class="back" href="./">Home</a> / <a class="back" href="design.html">System design</a>
+<h1><span>Rate limiter</span></h1>
+<p>Count the requests of each client and stop the ones over the limit, before they reach our services.</p>
+<div class="row"><button class="pen" id="cover" aria-pressed="false">Cover the answers</button></div>
+</header>
+
+<section id="req">
+<h2><span>Requirements</span></h2>
+<h3>Functional</h3>
+<aside class="note careful"><b>Two questions to ask first</b> One server or many? How much traffic? With one server this is just an algorithm. With many it becomes a system.</aside>
+<ul>
+  <li>Check every request against the rules. Over the limit gets <span class="k">429 Too Many Requests</span>.</li>
+  <li>Count by user ID, API key or IP. Rules differ by service and route.</li>
+  <li>Tell the client its limit, what is left, and when to retry.</li>
+  <li>Admins change rules without a deploy.</li>
+  <li>Reject extra requests, don't queue them.</li>
+</ul>
+<h3>Non-functional</h3>
+<aside class="note"><b>Fail open, fail closed</b> Limiter broken: open lets everyone in, closed lets nobody in. Closed on every route means our limiter took the whole site down.</aside>
+<ul>
+  <li>1M requests/s at peak, 100M users a day, many gateway nodes.</li>
+  <li>Adds only <span class="k">1 to 2 ms</span>, as it sits on every single request.</li>
+  <li>Availability over exact counts. 103 in place of 100 is fine.</li>
+  <li>If it breaks, <span class="k">fail open</span>. For login and OTP, <span class="k">fail closed</span>.</li>
+</ul>
+</section>
+
+<section id="est">
+<h2><span>Estimation</span></h2>
+<aside class="note"><b>What matters here</b> Only two things: how many counters × their size, and calls per second ÷ what one node can do. Disk and bandwidth don't matter.</aside>
+<aside class="note careful"><b>Finish the sum</b> "We can shard it" is not an answer. 1M ÷ 100K = 10 shards is.</aside>
+<table>
+  <thead><tr><th>What</th><th>Working</th><th>Answer</th><th>So</th></tr></thead>
+  <tbody>
+  <tr><td>Traffic</td><td>100M × 500 a day ÷ 86,400</td><td><span class="k">~580,000 /s</span></td><td>peak 1M fits</td></tr>
+  <tr><td>Counters</td><td>100M users × 3 rules × 100 bytes</td><td><span class="k">~30 GB</span></td><td>fits in memory, Redis</td></tr>
+  <tr><td>Redis calls</td><td>1M /s ÷ 100,000 per node</td><td><span class="k">~10 shards</span></td><td>plus replicas</td></tr>
+  <tr><td>Time</td><td>1 trip to Redis</td><td><span class="k">~1 ms</span></td><td>only one call per check</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="api">
+<h2><span>API design</span></h2>
+<aside class="note careful"><b>Two layers, two answers</b> The check itself says allowed: false. Turning that into a 429 is the gateway's job. Don't mix them.</aside>
+<aside class="note careful"><b>No verbs in the path</b> PUT /v1/rules/{id}, not /update_rules. The method is already the verb.</aside>
+<div class="code"><b>check(client, service, route)</b>   <span class="soft">inside the gateway</span>
+	{ allowed: false, limit: 100, remaining: 0, retry_after: 12 }
+
+<b>What the client sees</b>
+	200  X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset
+	<span class="k">429</span>  same headers + <span class="k">Retry-After: 12</span>
+
+<b>For admins</b>
+	POST /v1/rules
+	{ "service": "search", "route": "/q", "client_type": "user",
+	  "limit": 100, "window_s": 60 }
+	GET, PUT, DELETE /v1/rules/{id}</div>
+<p>The caller says <span class="k">who and what</span>. Finding the matching rule is the limiter's work, so nobody else needs to know rule IDs.</p>
+</section>
+
+<section id="hld">
+<h2><span>High level design</span></h2>
+<aside class="note"><b>Why inside the gateway?</b> Every request passes there. In each service, nobody could hold one limit across all of them. As a separate service, it adds one more network trip.</aside>
+<aside class="note careful"><b>Rules and counters live apart</b> Rules: ZooKeeper, with a copy in each gateway's memory. Counters: Redis. First match the rule, then go to Redis.</aside>
+<aside class="note"><b>ZooKeeper watch</b> Gateway says "tell me when this changes". ZooKeeper sends a signal, gateway reads the new rule and watches again. A slow poll catches any missed signal.</aside>
+<figure id="hld-fig"></figure>
+<div class="steps" id="hld-steps">
+  <ol data-for="ok">
+    <li>Request reaches any gateway node through the load balancer.</li>
+    <li>Gateway finds the rule in its own memory, and builds the key from rule + client.</li>
+    <li>One call to the Redis shard that has this key. There is a token left.</li>
+    <li>Request goes on to the service.</li>
+  </ol>
+  <ol data-for="deny" hidden>
+    <li>Request reaches any gateway node.</li>
+    <li>Finds the rule, builds the key.</li>
+    <li>One call to Redis. No tokens left.</li>
+    <li>429 with Retry-After. The service never sees it.</li>
+  </ol>
+  <ol data-for="rule" hidden>
+    <li>Admin saves a new limit through the rules API.</li>
+    <li>It is stored in ZooKeeper.</li>
+    <li>Every gateway gets the change in a few seconds. No deploy.</li>
+  </ol>
+</div>
+<h3>Why the counters are shared</h3>
+<aside class="note careful"><b>Draw more than one gateway</b> With a single box and no load balancer, the reason for Redis disappears.</aside>
+<p>One user's requests land on <span class="k">any gateway node</span>. If each node counts alone, a limit of 5 on 3 nodes becomes <span class="k">15</span>.</p>
+<figure id="shared"></figure>
+</section>
+
+<section id="deep">
+<h2><span>Deep dive</span></h2>
+
+<h3>Algorithm: token bucket</h3>
+<aside class="note"><b>Two numbers</b> Capacity = how big a burst is allowed. Refill rate = the average over time. Always give both.</aside>
+<ul>
+  <li>Each client has a bucket. A request takes one token. No token, no entry.</li>
+  <li>Tokens come back at a steady rate, up to the capacity.</li>
+  <li>Allows short bursts but holds the average. Real clients do come in bursts.</li>
+  <li>Stores only <span class="k">2 values</span>: tokens, and the time of the last refill.</li>
+  <li>AWS API Gateway and Stripe use it too.</li>
+</ul>
+<aside class="note careful"><b>No job to refill 100M buckets</b> Nothing runs in the background. The refill is worked out only when the next request comes.</aside>
+<figure id="bucket"></figure>
+<p><b>Lazy refill.</b> tokens = min(capacity, <span class="k">tokens + time passed × rate</span>)</p>
+
+<h3>The other ones</h3>
+<aside class="note"><b>Token bucket is not exact either</b> Full bucket of 100 + 100 refilled in the next minute = up to 200 in 60 seconds. If that matters, use a smaller capacity.</aside>
+<table>
+  <thead><tr><th>Algorithm</th><th>Stores</th><th>Problem</th></tr></thead>
+  <tbody>
+  <tr><td>Fixed window</td><td>1 counter</td><td><span class="k">double the limit at the edge</span></td></tr>
+  <tr><td>Sliding log</td><td>time of every request</td><td><span class="k">too much memory</span></td></tr>
+  <tr><td>Sliding window counter</td><td>2 counters</td><td><span class="k">an estimate, but close</span></td></tr>
+  <tr><td>Leaky bucket</td><td>a queue</td><td><span class="k">steady output, bursts have to wait</span></td></tr>
+  </tbody>
+</table>
+<p>The edge problem, with a limit of 100 a minute. Each dot is 10 requests.</p>
+<figure id="window"></figure>
+
+<h3>Two requests at the same moment</h3>
+<p>One token left, two gateways. If each one reads and then writes, <span class="k">both get in</span>. So read, refill, decide and write run together as <span class="k">one Lua script</span> inside Redis. A shard runs one command at a time, so nothing comes in between.</p>
+<aside class="note careful"><b>"Redis handles it"</b> Only single commands are atomic. GET and then SET are two commands with a gap between them. The script closes the gap.</aside>
+<aside class="note careful"><b>Order inside the script</b> Refill first, then check, then write back.</aside>
+<figure id="race"></figure>
+<ul>
+  <li>Use the <span class="k">clock of Redis</span>, not of the gateway. Gateway clocks differ a little.</li>
+  <li>Put a TTL on each key so idle buckets go away.</li>
+</ul>
+<aside class="note careful"><b>Curly braces in Redis keys</b> In a cluster, only the part inside { } picks the shard. Write <span class="nb">rl:{u_42}:rule7</span>, so one user's rules sit together. With {rule7}, every user of that rule lands on one shard.</aside>
+
+<h3>When Redis is slow</h3>
+<p>Slow is worse than down, because every request waits for it. Four things, in this order: <span class="k">timeout (5 ms), fallback, circuit breaker, alert</span>.</p>
+<aside class="note"><b>The local limit</b> While Redis is out, each node counts in its own memory: the limit ÷ number of nodes. Rough, but nobody gets unlimited access.</aside>
+<figure id="breaker"></figure>
+
+<h3>When something else fails</h3>
+<aside class="note"><b>Async replication</b> The replica is a little behind. After it takes over, some clients get a few extra requests. We said that is fine.</aside>
+<table>
+  <thead><tr><th>What fails</th><th>What saves us</th></tr></thead>
+  <tbody>
+  <tr><td>Redis shard down</td><td><span class="k">replica is promoted</span></td></tr>
+  <tr><td>ZooKeeper down</td><td><span class="k">gateways keep the last rules they had</span></td></tr>
+  <tr><td>Gateway node</td><td><span class="k">stateless, load balancer skips it</span></td></tr>
+  <tr><td>One huge client</td><td><span class="k">lease tokens in batches (below), or split its bucket into sub-keys</span></td></tr>
+  </tbody>
+</table>
+
+<h3>10 times the traffic</h3>
+<p>10M requests/s. Redis calls fill up first: 10M ÷ 100,000 = <span class="k">100 shards</span>. Memory stays the same, as it depends on users and not on requests.</p>
+<ul>
+  <li>Redis Cluster adds shards while running, by moving <span class="k">hash slots</span> to the new nodes.</li>
+  <li>Gateways are stateless, so just add more. ZooKeeper only gets more watchers.</li>
+</ul>
+<aside class="note careful"><b>More machines is only the first answer</b> The better one is to call Redis less.</aside>
+<p><b>Lease tokens.</b> For busy clients, a gateway takes <span class="k">10 tokens in one call</span> and spends them from memory. 10 times fewer calls. The cost: leased tokens sit unused on one node, so counts are a little off.</p>
+<figure id="lease"></figure>
+
+<h3>What to watch</h3>
+<aside class="note"><b>Shadow mode</b> A new rule first only logs "would have blocked". Check the log, turn it on for a few gateways, then for all. A wrong rule can block real users.</aside>
+<ul>
+  <li>Time added, p99 under 2 ms, alert at 5.</li>
+  <li>Share of traffic passing in <span class="k">fail-open</span> mode. Should be zero.</li>
+  <li>429s for each rule. A sudden jump means an attack, or a bad rule.</li>
+  <li>Time for a rule to reach all gateways, alert at 30 s.</li>
+  <li>Redis timeouts and errors, alert above 0.1% for a minute.</li>
+  <li><b>To find the cause:</b> a trace ID on every request, logs in one place, one dashboard for each part.</li>
+</ul>
+
+<h3>When a Redis shard fails</h3>
+<ol>
+  <li>Check that the replica was promoted.</li>
+  <li>Watch the fail-open share and p99 come back to normal.</li>
+  <li>Add a new replica, as this shard has none now.</li>
+</ol>
+
+<h3>Later versions</h3>
+<ul>
+  <li><b>Many regions:</b> count <span class="k">in each region</span>, and sync the totals between them in the background.</li>
+  <li><b>Paid plans:</b> a different limit for each customer plan.</li>
+</ul>
+</section>
+
+<section id="recap">
+<h2><span>60-second recap</span></h2>
+<table class="recap">
+  <tbody>
+  <tr><td>A request</td><td>Load balancer, gateway, <span class="k">rule from memory</span>, one Lua call to Redis, then the service or 429 + Retry-After</td></tr>
+  <tr><td>A rule</td><td>Admin, rules API, ZooKeeper, <span class="k">watch tells every gateway</span></td></tr>
+  <tr><td>Numbers</td><td><span class="k">1M</span> requests/s, 100M users × 3 rules × 100 bytes = <span class="k">30 GB</span>, 1M ÷ 100K = <span class="k">10 shards</span></td></tr>
+  <tr><td>Algorithm</td><td>Token bucket: <span class="k">capacity + refill rate</span>, refill worked out on read, 2 values per key</td></tr>
+  <tr><td>Atomic</td><td><span class="k">One Lua script</span>, clock of Redis, never GET then SET</td></tr>
+  <tr><td>Failure</td><td>5 ms timeout, <span class="k">fail open with a local limit</span>, breaker, alert. Login and OTP fail closed</td></tr>
+  <tr><td>10 times</td><td>100 shards, or <span class="k">lease 10 tokens</span> per call</td></tr>
+  <tr><td>Watch</td><td>p99 under 2 ms, Redis errors, fail-open share, 429s per rule, rule delay</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="talk">
+<h2><span>In the interview</span></h2>
+<p><b>About 40 minutes:</b> requirements 5, estimation 3, API 3, HLD 8, deep dive 15, running it 5.</p>
+<aside class="note"><b>30 seconds on running it</b> Keep this ready: "I'd watch p99, Redis errors and the fail-open share. New rules start in shadow mode. If a shard dies, its replica takes over."</aside>
+<h3>Mistakes I made while talking</h3>
+<ul>
+  <li>Assumed "distributed" and the scale. Ask them.</li>
+  <li>Said "proper status code and headers". Name them: 429, Retry-After.</li>
+  <li>Named a risk, "the backend may crash", and stopped. Always add the decision and the fix.</li>
+  <li>Spent 10 minutes on estimation. It should take 3.</li>
+  <li>Said 3 requests per user (rules) and 100 bits (bytes).</li>
+  <li>Said "only one endpoint", then listed three.</li>
+  <li>Left out the 429 path and the admin path while drawing.</li>
+  <li>Listed the algorithms without choosing one.</li>
+  <li>Said "I think this is quite enough". Better: "those are the main ones, I can go deeper".</li>
+  <li>Said time is too short for the rest, and lost the part on running it.</li>
+</ul>
+</section>
+</main>
+
+<script src="notebook.js"></script>
+<script src="ratelimiter.js"></script>
+</body>
+</html>

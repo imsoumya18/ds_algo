@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. Pastebin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Sections">
+  <a href="#req" class="k2">Requirements</a>
+  <a href="#est" class="k5">Estimation</a>
+  <a href="#api" class="k4">API</a>
+  <a href="#hld" class="k3">HLD</a>
+  <a href="#deep" class="k6">Deep dive</a>
+  <a href="#recap" class="k2">Recap</a>
+  <a href="#talk" class="k5">Interview</a>
+</nav>
+
+<main class="sheet">
+<header>
+<a class="back" href="./">Home</a> / <a class="back" href="design.html">System design</a>
+<h1><span>Pastebin</span></h1>
+<p>Paste some text, get a link. Anyone with the link can read it until it expires.</p>
+<div class="row"><button class="pen" id="cover" aria-pressed="false">Cover the answers</button></div>
+</header>
+
+<section id="req">
+<h2><span>Requirements</span></h2>
+<h3>Functional</h3>
+<aside class="note careful"><b>Ask the paste size</b> This one number decides the design. 10 KB to 10 MB does not belong in a database row.</aside>
+<ul>
+  <li>Paste text, get a unique link. Anyone with the link can read.</li>
+  <li>A paste <span class="k">never changes</span> once made.</li>
+  <li>The creator picks the expiry, 1 hour to 5 years.</li>
+  <li>About <span class="k">10 KB</span> on average, <span class="k">10 MB</span> at most.</li>
+  <li class="soft">Left out: accounts, custom links, analytics.</li>
+</ul>
+<h3>Non-functional</h3>
+<aside class="note"><b>Why 99.9% and not 99.99%?</b> 99.9% allows almost 9 hours down in a year. Fine for sharing text. Each extra 9 costs much more.</aside>
+<ul>
+  <li>5M new pastes a day. Reads to writes <span class="k">10 : 1</span>.</li>
+  <li>Read p99 under <span class="k">200 ms</span>. One lookup, one fetch, and most reads end at the CDN.</li>
+  <li>Availability <span class="k">99.9%</span>.</li>
+  <li>Eventual consistency is fine. A new paste can take a moment to show.</li>
+</ul>
+</section>
+
+<section id="est">
+<h2><span>Estimation</span></h2>
+<aside class="note"><b>Upper bound</b> We assume every paste stays all 5 years. Most expire much sooner, so the real numbers are smaller. Write that down next to the sum.</aside>
+<aside class="note careful"><b>Bandwidth is not the reason for a CDN</b> 3,000 × 10 KB is only 30 MB/s. The reason: pastes never change, so a cached copy never goes stale.</aside>
+<table>
+  <thead><tr><th>What</th><th>Working</th><th>Answer</th><th>So</th></tr></thead>
+  <tbody>
+  <tr><td>Writes</td><td>5M ÷ 86,400 s</td><td><span class="k">~58 /s</span>, peak 300</td><td>small</td></tr>
+  <tr><td>Reads</td><td>58 × 10</td><td><span class="k">~580 /s</span>, peak 3,000</td><td>CDN + cache</td></tr>
+  <tr><td>Pastes alive</td><td>5M × 365 × 5</td><td><span class="k">~9 billion</span></td><td>at the very most</td></tr>
+  <tr><td>Text</td><td>9B × 10 KB</td><td><span class="k">~90 TB</span></td><td>object storage, S3</td></tr>
+  <tr><td>Metadata</td><td>9B × 200 bytes</td><td><span class="k">~2 TB</span></td><td>key-value DB</td></tr>
+  </tbody>
+</table>
+<p>Peak is taken as 5 times the average.</p>
+<p><b>Length of the ID.</b> 62<sup>6</sup> = 57 billion, about 6 times what we need. So <span class="k">6 characters</span>. Take 7 if we expect to grow a lot.</p>
+</section>
+
+<section id="api">
+<h2><span>API design</span></h2>
+<aside class="note careful"><b>Don't show your storage</b> The client should not send or receive an S3 path or a creation time. It knows only text and expiry. The rest is ours, and we may change it.</aside>
+<aside class="note"><b>410 or 404?</b> 410 Gone: it was here, it expired. 404: never heard of it. After the DB row is deleted, even an expired paste gives 404.</aside>
+<div class="code"><b>POST /api/pastes</b>
+	{ "content": "...", "expires_in": "1d" }
+	<span class="k">201</span>  { "paste_id": "aB3xK9", "url": "...", "expires_at": "..." }
+	<span class="k">400</span>  expiry not allowed
+	<span class="k">413</span>  bigger than 10 MB
+	<span class="k">429</span>  too many requests
+
+<b>GET /api/pastes/{paste_id}</b>
+	200  { "content": "...", "created_at": "...", "expires_at": "..." }
+	<span class="k">404</span>  unknown
+	<span class="k">410</span>  expired</div>
+<p><b>Big pastes.</b> Give the client an S3 <span class="k">pre-signed URL</span>: a link that allows one upload for a few minutes. The 10 MB goes straight to S3, not through our servers.</p>
+</section>
+
+<section id="hld">
+<h2><span>High level design</span></h2>
+<aside class="note careful"><b>Creators skip the CDN</b> A CDN is for reading. Only readers go through it. POST goes straight to the load balancer.</aside>
+<aside class="note careful"><b>Arrows mean who calls whom</b> Redis does not fetch from DynamoDB, and DynamoDB does not fetch from S3. The service calls all three.</aside>
+<aside class="note"><b>Why two services?</b> Reads are 10 times the writes. Kept apart, each one grows by its own load, and a flood of reads can't stop new pastes.</aside>
+<figure id="hld-fig"></figure>
+<div class="steps" id="hld-steps">
+  <ol data-for="create">
+    <li>POST goes to the load balancer, then to the create service.</li>
+    <li>Service takes an ID from the batch it already holds.</li>
+    <li>Uploads the text to S3.</li>
+    <li>Saves the metadata in DynamoDB, only if that ID is free. Returns 201.</li>
+  </ol>
+  <ol data-for="cdn" hidden>
+    <li>GET goes to the nearest CDN server.</li>
+    <li>CDN has it. Done, our servers see nothing. 80% of reads end here.</li>
+  </ol>
+  <ol data-for="redis" hidden>
+    <li>CDN doesn't have it, so it asks us.</li>
+    <li>Read service finds it in Redis and checks the expiry.</li>
+    <li>Paste goes back, and the CDN keeps a copy.</li>
+  </ol>
+  <ol data-for="miss" hidden>
+    <li>CDN doesn't have it, so it asks us.</li>
+    <li>Not in Redis.</li>
+    <li>Reads the metadata from DynamoDB. Expired gives 410, unknown gives 404.</li>
+    <li>Reads the text from S3.</li>
+    <li>Saves it in Redis if it is small, and sends it back.</li>
+  </ol>
+</div>
+<p>At peak: 3,000 reads/s reach the CDN, <span class="k">600</span> reach the read service, <span class="k">30</span> reach DynamoDB.</p>
+</section>
+
+<section id="deep">
+<h2><span>Deep dive</span></h2>
+
+<h3>Which one to save first</h3>
+<p>Text and metadata live in two places, so a crash can come between the two saves. Save the <span class="k">text first, metadata second</span>.</p>
+<aside class="note careful"><b>Don't name the S3 file after the paste ID</b> We upload before we know the ID is free. If it was taken, we would overwrite someone's live paste. Give the file its own random name and keep that name in the metadata.</aside>
+<figure id="order"></figure>
+
+<h3>Making IDs</h3>
+<aside class="note"><b>Why random, not a counter?</b> Pastes can hold private things. With IDs in order, anyone could walk through all of them.</aside>
+<ul>
+  <li>A refill job makes random 6-character IDs and keeps them in a Redis set, the <b>pool</b>.</li>
+  <li>Each create server takes <span class="k">about 100 at a time</span> with SPOP and uses them from memory.</li>
+  <li>When the pool falls below <span class="k">1 million</span>, the job adds more. At peak that much lasts almost an hour.</li>
+  <li>Pool is lost? It held only <span class="k">unused</span> IDs. Make new ones.</li>
+</ul>
+<figure id="pool"></figure>
+
+<h3>No two pastes with the same ID</h3>
+<p>The pool makes a clash rare. It does not make it impossible. The guarantee is in the DB: a <span class="k">conditional put</span>, save only if this ID does not exist. Check and save are one step. If it fails, take the next ID.</p>
+<aside class="note careful"><b>What does not guarantee it</b> A backup pool (helps when Redis is down, not with duplicates). A Bloom filter (only makes the check cheaper). Checking first, then saving (see the drawing).</aside>
+<aside class="note"><b>SPOP</b> Takes random items out of a Redis set and removes them in one step. So two servers never get the same one from the pool.</aside>
+<figure id="race"></figure>
+
+<h3>Database</h3>
+<aside class="note careful"><b>Weak reasons</b> "PostgreSQL" with no reason at all. "DynamoDB has primary keys", so does Postgres. "The data is structured", which is a reason for SQL. The reason here is the query: one key in, one row out, over billions of rows.</aside>
+<p>Every query is <span class="k">one lookup by paste_id</span>. No joins, no ranges. So <b>DynamoDB</b>: spreads by key on its own, has conditional writes, and a TTL for each row, which fits an expiry picked by the creator.</p>
+<table>
+  <thead><tr><th>Field</th><th>Holds</th></tr></thead>
+  <tbody>
+  <tr><td>paste_id</td><td>partition key, aB3xK9</td></tr>
+  <tr><td>s3_key</td><td>where the text is, 1d/a7/random-name</td></tr>
+  <tr><td>size</td><td>bytes</td></tr>
+  <tr><td>created_at</td><td>time it was made</td></tr>
+  <tr><td>expires_at</td><td>the TTL field</td></tr>
+  </tbody>
+</table>
+
+<h3>Expiry, in every place</h3>
+<p>One paste sits in up to four places. Each needs its own way to forget it. For CDN and Redis, TTL = <span class="k">expires_at - now</span>, the time left, not the full time.</p>
+<aside class="note careful"><b>S3 is easy to forget</b> Deleting the row does not delete the text. Without a cleanup, 90 TB stays and we pay for it for ever.</aside>
+<aside class="note"><b>When we must remove a paste early</b> Leaked passwords, illegal text. TTL won't help. Delete it, then purge it from Redis and the CDN too.</aside>
+<figure id="expiry"></figure>
+<ul>
+  <li><b>Read service</b> checks expires_at on every read, so an expired paste is never served, even if the data is still there.</li>
+  <li><b>DynamoDB</b> deletes the row by itself, but late, <span class="k">it can take days</span>.</li>
+  <li><b>S3:</b> DynamoDB Streams tells a Lambda that the row is gone, and it deletes the file. Or S3 lifecycle rules by folder (1h/, 1d/), which work in whole days.</li>
+  <li><b>Leftovers:</b> a nightly job removes files whose metadata was never saved.</li>
+</ul>
+
+<h3>What Redis keeps</h3>
+<p>Metadata of every paste, and the text too if it is under <span class="k">100 KB</span>. Bigger ones come from S3, or a few big pastes would push out thousands of small ones.</p>
+
+<h3>When something fails</h3>
+<aside class="note"><b>AOF</b> Redis writes each change to a file on disk, so after a restart it can replay them. Without it, memory is just gone.</aside>
+<table>
+  <thead><tr><th>What fails</th><th>What saves us</th></tr></thead>
+  <tbody>
+  <tr><td>Create or read server</td><td><span class="k">stateless, traffic goes to the others</span></td></tr>
+  <tr><td>ID pool</td><td><span class="k">servers still hold a batch, replica takes over</span></td></tr>
+  <tr><td>Redis cache</td><td><span class="k">replica, and DynamoDB can take 600 reads/s</span></td></tr>
+  <tr><td>DynamoDB or S3 slow</td><td><span class="k">timeout + circuit breaker, CDN still serves</span></td></tr>
+  <tr><td>Text saved, metadata not</td><td><span class="k">client gets 5xx, nightly job cleans up</span></td></tr>
+  </tbody>
+</table>
+
+<h3>10 times the traffic</h3>
+<p>30,000 reads/s and 3,000 writes/s at peak.</p>
+<aside class="note careful"><b>Backups don't add capacity</b> A replica that waits for a failure serves nobody today. First find what is full, put a number on it, then fix that.</aside>
+<ol>
+  <li><b>Reads:</b> raise the CDN hit rate. 80% to 95% cuts what reaches us from <span class="k">6,000/s to 1,500/s</span>. Cheapest fix, as pastes never change.</li>
+  <li><b>S3:</b> one folder takes about <span class="k">3,500 uploads/s</span>. If most pastes pick the same expiry, 3,000/s in 1d/ leaves no room. Add a hash to the path, <span class="k">1d/a7/...</span>, so uploads spread out.</li>
+  <li><b>ID pool:</b> batches of 100 turn 3,000 calls/s into <span class="k">30</span>.</li>
+  <li><b>One very popular paste:</b> the CDN takes most of it. For the rest, keep it in the <span class="k">read server's own memory</span>, or copy that Redis key to more nodes.</li>
+</ol>
+<figure id="funnel"></figure>
+
+<h3>What to watch</h3>
+<ul>
+  <li>Read p99, alert at 150 ms.</li>
+  <li>CDN hit rate, alert <span class="k">below 70%</span>. Redis hit rate, below 90%.</li>
+  <li>ID pool <span class="k">below 1 million</span> and not rising. First check: is the refill job running?</li>
+  <li>S3 "503 Slow Down" replies. Should be zero.</li>
+  <li>5xx rate under 0.1%.</li>
+  <li><b>To find the cause:</b> a trace ID on every request, logs in one place, one dashboard for each part.</li>
+</ul>
+
+<h3>When the ID pool drops below 1 million</h3>
+<ol>
+  <li>Is the refill job running? Restart it, or run more of them.</li>
+  <li>Check that create servers still hold their batches. That is the time we have.</li>
+  <li>Watch the error rate of the create service until the pool is back up.</li>
+</ol>
+
+<h3>Later versions</h3>
+<ul>
+  <li><b>Abuse:</b> rate limit per IP, and <span class="k">scan pastes</span> for malware and leaked passwords or keys.</li>
+  <li><b>Private pastes:</b> an optional password.</li>
+  <li><b>Delete early:</b> give the creator a <span class="k">delete token</span> when the paste is made. There are no accounts, so the token is the proof.</li>
+</ul>
+</section>
+
+<section id="recap">
+<h2><span>60-second recap</span></h2>
+<table class="recap">
+  <tbody>
+  <tr><td>Create</td><td>Load balancer, create service, ID from its batch, <span class="k">text to S3, then metadata</span> with a conditional put, 201</td></tr>
+  <tr><td>Read</td><td><span class="k">CDN, Redis, DynamoDB</span>, check expiry, text from Redis or S3, 200 or 410 or 404</td></tr>
+  <tr><td>Numbers</td><td><span class="k">58</span> writes/s, 300 at peak, <span class="k">3,000</span> reads/s at peak, 9 billion pastes at most, 90 TB text, 2 TB metadata</td></tr>
+  <tr><td>IDs</td><td>Random, 6 characters, from a pool. No duplicates because of the <span class="k">conditional put</span>, not the pool</td></tr>
+  <tr><td>Expiry</td><td>Cache TTL = <span class="k">time left</span>. 410, then 404. S3 cleaned by Streams + Lambda or lifecycle rules</td></tr>
+  <tr><td>10 times</td><td>CDN hit rate first, <span class="k">hash in the S3 path</span>, IDs in batches</td></tr>
+  <tr><td>Watch</td><td>p99 under 200 ms, CDN and Redis hit rate, S3 503s, pool over 1 million</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="talk">
+<h2><span>In the interview</span></h2>
+<p><b>About 40 minutes:</b> requirements 5, estimation 3, API 3, HLD 8, deep dive 15, running it 5.</p>
+<aside class="note"><b>"Anything else?"</b> Never say "nothing much". It is the last chance to cover failures, alerts and later versions.</aside>
+<h3>Mistakes I made while talking</h3>
+<ul>
+  <li>Never asked the paste size, or whether a small delay is fine.</li>
+  <li>Set p99 at 500 ms. Too slow to defend for one lookup.</li>
+  <li>Asked "should I add analytics?". Decide: "I'll keep analytics out, OK?"</li>
+  <li>Asked if I may do an estimate. Just do it.</li>
+  <li>Used 1 KB of metadata. It is about 200 bytes. If you round up, say so.</li>
+  <li>Gave error codes only after being asked twice.</li>
+  <li>Left the read side empty for 10 minutes.</li>
+  <li>Started the read path at Redis and forgot the CDN.</li>
+  <li>Never went through failures on my own.</li>
+  <li>Called an ops alert a "security warning".</li>
+</ul>
+</section>
+</main>
+
+<script src="notebook.js"></script>
+<script src="pastebin.js"></script>
+</body>
+</html>

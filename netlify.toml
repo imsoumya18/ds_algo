@@ -1,0 +1,4 @@
+# Static site, no build step.
+[build]
+  publish = "notebook"
+  command = ""

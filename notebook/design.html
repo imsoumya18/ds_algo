@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System design</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<main class="sheet home">
+<a class="back" href="./">Home</a>
+<h1><span>System design</span></h1>
+
+<div class="topics">
+<a class="topic" href="tinyurl.html" style="--c:#8fdcff">
+  <svg viewBox="0 0 150 90" aria-hidden="true">
+    <rect class="long" x="12" y="22" width="126" height="14" rx="7"/>
+    <rect class="short" x="12" y="54" width="42" height="14" rx="7"/>
+  </svg>
+  <span><strong>1. URL shortener</strong> Long link in, 7-character link out.
+  <small>Base62, ID ranges, 301 or 302, consistent hashing, cache stampede</small></span>
+</a>
+
+<a class="topic" href="pastebin.html" style="--c:#a5f0ac">
+  <svg viewBox="0 0 150 90" aria-hidden="true">
+    <path d="M45 8h44l16 16v58H45z"/><path d="M89 8v16h16M56 38h38M56 50h30M56 62h36"/>
+  </svg>
+  <span><strong>2. Pastebin</strong> Paste text, get a link to share it.
+  <small>Metadata and text stored apart, key generation, CDN, expiry</small></span>
+</a>
+
+<a class="topic" href="ratelimiter.html" style="--c:#ffc98a">
+  <svg viewBox="0 0 150 90" aria-hidden="true">
+    <path d="M46 34l8 48h42l8-48"/><circle cx="66" cy="70" r="7"/><circle cx="84" cy="70" r="7"/><circle cx="75" cy="55" r="7"/><circle cx="75" cy="14" r="7"/>
+  </svg>
+  <span><strong>3. Rate limiter</strong> Stop one user from sending too many requests.
+  <small>Token bucket, Redis with Lua, fail open, token leasing</small></span>
+</a>
+</div>
+</main>
+</body>
+</html>

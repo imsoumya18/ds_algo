@@ -11,3 +11,6 @@ Prefix Infix Postfix Conversion/3_postfix_to_infix
 
 # local Claude Code config
 .claude/
+
+# local Netlify link
+.netlify/
