@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorting</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="Selection, bubble, insertion, merge and quick sort, step by step with code.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Quick Inv">
+<meta property="og:title" content="Sorting">
+<meta property="og:description" content="Selection, bubble, insertion, merge and quick sort, step by step with code.">
+<meta property="og:url" content="https://quick-inv.netlify.app/sorting">
+<meta property="og:image" content="https://quick-inv.netlify.app/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Quick Inv, by Soumya">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Sections">
+  <a href="#selection" class="k2">Selection</a>
+  <a href="#bubble" class="k5">Bubble</a>
+  <a href="#insertion" class="k4">Insertion</a>
+  <a href="#merge" class="k3">Merge</a>
+  <a href="#quick" class="k6">Quick</a>
+</nav>
+
+<main class="sheet plain">
+<header>
+<a class="back" href="./">Home</a> / <a class="back" href="dsa.html">DSA</a>
+<h1><span>Sorting</span></h1>
+<p>Put the elements of an array in order, smallest first.</p>
+<div class="row"><button class="pen" id="cover" aria-pressed="false">Cover the answers</button></div>
+</header>
+
+<section id="selection">
+<h2><span>Selection sort</span></h2>
+<p>Fill the array from the left. For each place i, go through everything after it, and whenever a <span class="k">smaller</span> element turns up, swap it into place i. At the end of the round, place i holds the <span class="k">smallest of what was left</span>. It is <span class="k">not stable</span>.</p>
+<figure id="selection-fig">
+<pre class="src">void selection_sort(vector&lt;int&gt; &amp;vct)
+{
+    int n = vct.size();
+
+    for (int i = 0; i &lt; n - 1; i++)
+        for (int j = i + 1; j &lt; n; j++)
+            if (vct[j] &lt; vct[i])
+                swap(vct[i], vct[j]);
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, always</b></td><td class="nb"><span class="k">O(n²)</span></td><td>every pair is compared, whatever the order</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(1)</span></td><td>swaps inside the array</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="bubble">
+<h2><span>Bubble sort</span></h2>
+<p>Compare <span class="k">two neighbours</span> and swap them if they are in the wrong order. After one round the <span class="k">biggest</span> element has moved to the end, so the next round can stop one place earlier. It is <span class="k">stable</span>.</p>
+<figure id="bubble-fig">
+<pre class="src">void bubble_sort(vector&lt;int&gt; &amp;vct)
+{
+    int n = vct.size();
+
+    for (int i = 0; i &lt; n - 1; i++)
+        for (int j = 0; j &lt; n - i - 1; j++)
+            if (vct[j + 1] &lt; vct[j])
+                swap(vct[j], vct[j + 1]);
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, always</b></td><td class="nb"><span class="k">O(n²)</span></td><td>no early stop, so a sorted array takes just as long</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(1)</span></td><td>swaps inside the array</td></tr>
+  </tbody>
+</table>
+<h3>Recursive</h3>
+<p>Do one round, so the biggest is at the end. Then call the function again for the <span class="k">first n - 1</span> elements.</p>
+<figure id="bubble-rec-fig">
+<pre class="src">void recursive_bubble_sort(vector&lt;int&gt; &amp;vct, int n)
+{
+    if (n &lt;= 1)
+        return;
+
+    for (int i = 0; i &lt; n - 1; i++)
+        if (vct[i] &gt; vct[i + 1])
+            swap(vct[i], vct[i + 1]);
+
+    recursive_bubble_sort(vct, n - 1);
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, always</b></td><td class="nb"><span class="k">O(n²)</span></td><td>same comparisons as the loop</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(n)</span></td><td>n calls on the stack</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="insertion">
+<h2><span>Insertion sort</span></h2>
+<p>The left part is always sorted. Take the next element out, <span class="k">shift the bigger ones</span> one place to the right, and put it in the gap. It is <span class="k">stable</span>.</p>
+<figure id="insertion-fig">
+<pre class="src">void insertion_sort(vector&lt;int&gt; &amp;vct)
+{
+    for (int i = 1; i &lt; vct.size(); i++)
+    {
+        int temp = vct[i];
+        int j = i - 1;
+
+        while (j &gt;= 0 &amp;&amp; vct[j] &gt; temp)
+        {
+            vct[j + 1] = vct[j];
+            j--;
+        }
+
+        vct[j + 1] = temp;
+    }
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, best</b></td><td class="nb"><span class="k">O(n)</span></td><td>already sorted, so nothing shifts</td></tr>
+  <tr><td><b>TC, average</b></td><td class="nb"><span class="k">O(n²)</span></td><td>each one shifts about half of the sorted part</td></tr>
+  <tr><td><b>TC, worst</b></td><td class="nb"><span class="k">O(n²)</span></td><td>reversed, so each one goes all the way to the front</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(1)</span></td><td>only temp and j</td></tr>
+  </tbody>
+</table>
+<h3>Recursive</h3>
+<p>First sort the <span class="k">first n - 1</span> elements by calling the function itself. Then insert the last one.</p>
+<figure id="insertion-rec-fig">
+<pre class="src">void recursive_insertion_sort(vector&lt;int&gt; &amp;vct, int n)
+{
+    if (n == 1)
+        return;
+
+    recursive_insertion_sort(vct, n - 1);
+
+    int tmp = vct[n - 1];
+    int i = n - 2;
+
+    while (i &gt;= 0 &amp;&amp; vct[i] &gt; tmp)
+    {
+        vct[i + 1] = vct[i];
+        i--;
+    }
+
+    vct[i + 1] = tmp;
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, best</b></td><td class="nb"><span class="k">O(n)</span></td><td>already sorted</td></tr>
+  <tr><td><b>TC, average and worst</b></td><td class="nb"><span class="k">O(n²)</span></td><td>same shifts as the loop</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(n)</span></td><td>n calls on the stack</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="merge">
+<h2><span>Merge sort</span></h2>
+<p>Cut the array in <span class="k">half</span>, sort each half the same way, then <span class="k">merge</span> them. To merge two sorted halves, keep taking the smaller of the two front elements into temp, then copy temp back.</p>
+<figure id="merge-fig">
+<pre class="src long">void merge(vector&lt;int&gt; &amp;vct, int l, int mid, int r)
+{
+    vector&lt;int&gt; temp;
+    int left = l, right = mid + 1;
+
+    while (left &lt;= mid &amp;&amp; right &lt;= r)
+        if (vct[left] &lt;= vct[right])
+            temp.push_back(vct[left++]);
+        else
+            temp.push_back(vct[right++]);
+
+    while (left &lt;= mid)
+        temp.push_back(vct[left++]);
+
+    while (right &lt;= r)
+        temp.push_back(vct[right++]);
+
+    for (int i = l; i &lt;= r; i++)
+        vct[i] = temp[i - l];
+}
+
+void merge_sort(vector&lt;int&gt; &amp;vct, int l, int r)
+{
+    if (l &lt; r)
+    {
+        int mid = (l + r) / 2;
+
+        merge_sort(vct, l, mid);
+        merge_sort(vct, mid + 1, r);
+
+        merge(vct, l, mid, r);
+    }
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, always</b></td><td class="nb"><span class="k">O(n log n)</span></td><td>log n levels, and each level merges n elements</td></tr>
+  <tr><td><b>SC</b></td><td class="nb"><span class="k">O(n)</span></td><td>the temp array. The stack adds O(log n)</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="quick">
+<h2><span>Quick sort</span></h2>
+<p>Take the <span class="k">last element</span> as the pivot. Move everything smaller to its left, then put the pivot right after them. The pivot is now in its <span class="k">final place</span>. Do the same for the left part and the right part.</p>
+<figure id="quick-fig">
+<pre class="src long">int partition(vector&lt;int&gt; &amp;nums, int l, int r)
+{
+    int pivot = nums[r];
+    int i = l - 1;
+
+    for (int j = l; j &lt; r; j++)
+        if (nums[j] &lt; pivot)
+        {
+            i++;
+            swap(nums[i], nums[j]);
+        }
+
+    swap(nums[i + 1], nums[r]);
+    return i + 1;
+}
+
+void quick_sort(vector&lt;int&gt; &amp;nums, int l, int r)
+{
+    if (l &lt; r)
+    {
+        int pi = partition(nums, l, r);
+
+        quick_sort(nums, l, pi - 1);
+        quick_sort(nums, pi + 1, r);
+    }
+}</pre>
+</figure>
+<table class="keep">
+  <thead><tr><th></th><th>Cost</th><th>Why</th></tr></thead>
+  <tbody>
+  <tr><td><b>TC, average</b></td><td class="nb"><span class="k">O(n log n)</span></td><td>the pivot lands near the middle</td></tr>
+  <tr><td><b>TC, worst</b></td><td class="nb"><span class="k">O(n²)</span></td><td>already sorted, so the pivot is always at the end</td></tr>
+  <tr><td><b>SC, average</b></td><td class="nb"><span class="k">O(log n)</span></td><td>depth of the calls</td></tr>
+  <tr><td><b>SC, worst</b></td><td class="nb"><span class="k">O(n)</span></td><td>each call drops only one element</td></tr>
+  </tbody>
+</table>
+</section>
+<footer class="by">by <a href="https://github.com/imsoumya18" target="_blank" rel="noopener">Soumya</a></footer>
+</main>
+
+<script src="notebook.js"></script>
+<script src="dsa.js"></script>
+<script src="sorting.js"></script>
+</body>
+</html>

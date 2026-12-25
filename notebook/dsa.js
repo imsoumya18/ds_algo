@@ -7,13 +7,16 @@ function tracer(stage, { options, frames, draw, ms = 1700 }) {
   stage.svg.classList.add('fit');
   const pre = $('.src', stage.fig), say = stage.caption();
   pre.code ??= pre.innerHTML;
-  pre.innerHTML = pre.code.split('\n').map(l => `<span>${l || ' '}</span>`).join('');
+  const code = phone.matches ? pre.code.replace(/^ +/gm, x => x.slice(x.length / 2)) : pre.code;   // half the indent on a phone
+  pre.innerHTML = code.split('\n').map(l => `<span>${l || ' '}</span>`).join('');
   stage.fig.append(pre);
   const lines = [...pre.children];
   let list = [], i = 0;
   const show = () => {
     const f = list[i];
     lines.forEach((l, n) => l.classList.toggle('now', f.line.includes(n + 1)));
+    const now = lines[Math.min(...f.line.slice(-2)) - 1];                      // long code scrolls inside its own box
+    if (now && pre.scrollHeight > pre.clientHeight) pre.scrollTop = now.offsetTop - pre.clientHeight / 3;
     say.textContent = f.say;
     draw(f);
   };
@@ -36,6 +39,22 @@ function arrayRow(stage, values, y = 78, size = phone.matches ? 57 : 78) {
     return g;
   });
   return { x, mark: (i, state) => cells[i].setAttribute('class', 'cell ' + state) };
+}
+
+// An array whose boxes can move. put(box, place, dy, state) slides a box to a place, dy below the row.
+function slidingRow(stage, n, y, size = phone.matches ? 57 : 78) {
+  const x = i => stage.width / 2 + (i - (n - 1) / 2) * size;
+  const cells = [...Array(n)].map((_, i) => {
+    svgEl(stage.top, 'text', { x: x(i), y: y + 76 }, i);
+    const g = svgEl(stage.top, 'g', { class: 'cell move' });
+    svgEl(g, 'rect', { x: 4 - size / 2, y, width: size - 8, height: 56, rx: 5 });
+    return { g, val: svgEl(g, 'text', { y: y + 36, class: 'val' }) };
+  });
+  return {
+    x,
+    fill(values) { cells.forEach((c, i) => { c.val.textContent = values[i]; }); },
+    put(box, place, dy = 0, state = '') { const { g } = cells[box]; g.setAttribute('class', 'cell move ' + state); g.style.transform = `translate(${x(place)}px, ${dy}px)`; },
+  };
 }
 
 // A named arrow that slides along the array. up = it sits below the boxes and points up.

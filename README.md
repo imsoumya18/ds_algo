@@ -5,7 +5,7 @@ Quick revision of Data Structures & Algorithms — self-contained C++ files, eac
 Compile and run any file directly, e.g.:
 
 ```sh
-g++ -std=c++17 "Sorting Algorithms/1_selection_sort.cpp" -o out && ./out
+g++ -std=c++17 "Heap/1_max_heap.cpp" -o out && ./out
 ```
 
 TC = Time Complexity, SC = Space Complexity (both already commented in the code, mirrored here for quick lookup). `n` = input size unless noted otherwise.
@@ -14,18 +14,18 @@ TC = Time Complexity, SC = Space Complexity (both already commented in the code,
 
 The notes are moving to [quick-inv.netlify.app](https://quick-inv.netlify.app/), one topic at a time. Once a topic is on the site, its old files are deleted from this repo.
 
-**Migrated: 2 of 12 topics**
+**Migrated: 3 of 12 topics**
 
 | Topic | On the site |
 |---|---|
 | Searching | [Linear search, binary search](https://quick-inv.netlify.app/searching) |
+| Sorting | [Selection, bubble, insertion, merge, quick](https://quick-inv.netlify.app/sorting) |
 | System design | [URL shortener](https://quick-inv.netlify.app/tinyurl), [Pastebin](https://quick-inv.netlify.app/pastebin), [Rate limiter](https://quick-inv.netlify.app/ratelimiter), [News feed](https://quick-inv.netlify.app/newsfeed) |
 
 **Left to migrate**
 
 | Topic | Files |
 |---|---|
-| Sorting | [5 files](Sorting%20Algorithms/) |
 | Linked list | [2 files](Linked%20List/) |
 | Stack | [3 files](Stack/) |
 | Queue | [3 files](Queue/) |
@@ -47,11 +47,11 @@ The notes are moving to [quick-inv.netlify.app](https://quick-inv.netlify.app/),
 
 | Algorithm | TC | SC |
 |---|---|---|
-| [Selection Sort](Sorting%20Algorithms/1_selection_sort.cpp) | O(n²) always | O(1) |
-| [Bubble Sort](Sorting%20Algorithms/2_bubble_sort.cpp) | O(n²) always (no early-exit flag) | O(1) iterative, O(n) recursive (stack) |
-| [Insertion Sort](Sorting%20Algorithms/3_insertion_sort.cpp) | O(n²) worst/avg, O(n) best | O(1) iterative, O(n) recursive (stack) |
-| [Merge Sort](Sorting%20Algorithms/4_merge_sort.cpp) | O(n log n) always | O(n) |
-| [Quick Sort](Sorting%20Algorithms/5_quick_sort.cpp) | O(n log n) avg, O(n²) worst (sorted input) | O(log n) avg, O(n) worst (stack) |
+| [Selection Sort](https://quick-inv.netlify.app/sorting#selection) | O(n²) always | O(1) |
+| [Bubble Sort](https://quick-inv.netlify.app/sorting#bubble) | O(n²) always (no early-exit flag) | O(1) iterative, O(n) recursive (stack) |
+| [Insertion Sort](https://quick-inv.netlify.app/sorting#insertion) | O(n²) worst/avg, O(n) best | O(1) iterative, O(n) recursive (stack) |
+| [Merge Sort](https://quick-inv.netlify.app/sorting#merge) | O(n log n) always | O(n) |
+| [Quick Sort](https://quick-inv.netlify.app/sorting#quick) | O(n log n) avg, O(n²) worst (sorted input) | O(log n) avg, O(n) worst (stack) |
 
 ## 🔗 Linked List
 
