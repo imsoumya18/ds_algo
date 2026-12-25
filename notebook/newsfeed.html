@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4. News feed</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="See the newest posts from the people you follow.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Quick Inv">
+<meta property="og:title" content="News feed">
+<meta property="og:description" content="See the newest posts from the people you follow.">
+<meta property="og:url" content="https://quick-inv.netlify.app/newsfeed">
+<meta property="og:image" content="https://quick-inv.netlify.app/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Quick Inv, by Soumya">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="notebook.css">
+</head>
+<body>
+<nav class="tabs" aria-label="Sections">
+  <a href="#req" class="k2">Requirements</a>
+  <a href="#est" class="k5">Estimation</a>
+  <a href="#api" class="k4">API</a>
+  <a href="#hld" class="k3">HLD</a>
+  <a href="#deep" class="k6">Deep dive</a>
+  <a href="#recap" class="k2">Recap</a>
+  <a href="#talk" class="k5">Interview</a>
+</nav>
+
+<main class="sheet">
+<header>
+<a class="back" href="./">Home</a> / <a class="back" href="design.html">System design</a>
+<h1><span>News feed</span></h1>
+<p>Open the app and see the newest posts from the people you follow, like Instagram.</p>
+<div class="row"><button class="pen" id="cover" aria-pressed="false">Cover the answers</button></div>
+</header>
+
+<section id="req">
+<h2><span>Requirements</span></h2>
+<h3>Functional</h3>
+<aside class="note careful"><b>The question that shapes everything</b> How many people does a user follow, and how many followers can one account have? Here: about <span class="k">200</span> on average, and over <span class="k">100M</span> for the biggest.</aside>
+<ul>
+  <li>Post a photo with a caption.</li>
+  <li>Follow and unfollow people.</li>
+  <li>See a feed of posts from the people you follow, <span class="k">newest first</span>. No ranking for now.</li>
+  <li>Likes, comments and image processing are out of scope.</li>
+</ul>
+<h3>Non-functional</h3>
+<aside class="note"><b>Say "read-heavy"</b> People scroll far more than they post. That one word is the reason for everything that follows.</aside>
+<ul>
+  <li>500M users a day. Each opens the feed about 100 times.</li>
+  <li>Feed loads in <span class="k">under 200 ms</span> at p99. Posting can take <span class="k">500 ms</span>.</li>
+  <li>A new post may reach followers <span class="k">a few seconds late</span>. That is fine.</li>
+  <li>Availability over consistency. A late post is better than an app that doesn't open.</li>
+</ul>
+</section>
+
+<section id="est">
+<h2><span>Estimation</span></h2>
+<aside class="note careful"><b>One assumption, the rest follows</b> Pick posts per user once (1 every 10 days) and work everything else out from it. Two different guesses give numbers that disagree.</aside>
+<aside class="note careful"><b>Check the zeros</b> 5 × 10⁹ MB is 5 PB, not 1 PB. Say each step out loud.</aside>
+<table>
+  <thead><tr><th>What</th><th>Working</th><th>Answer</th><th>So</th></tr></thead>
+  <tbody>
+  <tr><td>Feed loads</td><td>500M × 100 ÷ 86,400</td><td><span class="k">~580,000 /s</span></td><td>build feeds ahead, serve from cache</td></tr>
+  <tr><td>New posts</td><td>500M ÷ 10 days ÷ 86,400</td><td><span class="k">~600 /s</span>, peak 2,000</td><td>tiny next to reads</td></tr>
+  <tr><td>Feed writes</td><td>600 posts × 200 followers</td><td><span class="k">~120,000 /s</span></td><td>pushing posts out is fine on average</td></tr>
+  <tr><td>One celebrity post</td><td>1 × 100M followers</td><td><span class="k">100M writes</span></td><td>pushing breaks, need a mix</td></tr>
+  <tr><td>Photos</td><td>18B posts a year × 1 MB</td><td><span class="k">~18 PB a year</span></td><td>S3 + CDN, never the database</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="api">
+<h2><span>API design</span></h2>
+<aside class="note careful"><b>Who you are comes from the login</b> The client never sends its own user ID or the time. The server takes the user from the token and the time from its own clock.</aside>
+<aside class="note careful"><b>No verbs in the path</b> POST /v1/posts, not /create_post. GET /v1/feed, not /get_feed.</aside>
+<div class="code"><b>Upload the photo first</b>
+	POST /v1/media/upload-url        →  200 { media_id, upload_url }
+	<span class="soft">the client sends the photo straight to S3 with that URL</span>
+
+<b>Post</b>
+	POST /v1/posts  { media_ids, caption }   →  <span class="k">201</span> { post_id, created_at }
+
+<b>Follow</b>
+	PUT    /v1/me/following/{user_id}   →  204
+	DELETE /v1/me/following/{user_id}   →  204
+
+<b>Feed</b>
+	GET /v1/feed?<span class="k">cursor</span>=…&amp;limit=20   →  200 { posts, next_cursor }</div>
+<p>The cursor is <span class="k">the last post you saw</span>. The next page asks for posts older than it, so new posts at the top shift nothing.</p>
+<figure id="cursor"></figure>
+</section>
+
+<section id="hld">
+<h2><span>High level design</span></h2>
+<aside class="note"><b>Two separate paths</b> Posting and reading are different services. 600 posts/s and 580,000 reads/s should not share a fleet.</aside>
+<aside class="note careful"><b>Draw every box you talk about</b> S3 for photos, Kafka between posting and fan-out, and an arrow from the feed service to Redis. If a box is only said, it isn't there.</aside>
+<figure id="hld-fig"></figure>
+<div class="steps" id="hld-steps">
+  <ol data-for="post">
+    <li>Client sends the photo straight to S3 with a pre-signed URL.</li>
+    <li>Client creates the post. The post service saves it in DynamoDB.</li>
+    <li>Post service puts a "new post" event on Kafka and returns 201.</li>
+    <li>Fan-out workers look up the author's followers and add the post ID to each follower's feed in Redis.</li>
+  </ol>
+  <ol data-for="read" hidden>
+    <li>Client asks for its feed.</li>
+    <li>Feed service reads this user's list of post IDs from Redis.</li>
+    <li>Adds the newest posts of the few celebrities the user follows.</li>
+    <li>Fills in the posts from DynamoDB and returns 20, with a cursor.</li>
+  </ol>
+  <ol data-for="celeb" hidden>
+    <li>A celebrity with 100M followers posts.</li>
+    <li>Saved in DynamoDB like any other post.</li>
+    <li>Fan-out workers see "over 1M followers" and skip it.</li>
+    <li>Followers get it when they open the app, as part of the read.</li>
+  </ol>
+</div>
+<h3>The tables</h3>
+<aside class="note careful"><b>Key the feed by user</b> With post ID as the key, you can't ask for "user 42's feed". The user ID must be the partition key.</aside>
+<table>
+  <thead><tr><th>Table</th><th>Key</th><th>Answers</th></tr></thead>
+  <tbody>
+  <tr><td>Posts</td><td>post_id, plus an index on <span class="k">(creator, time)</span></td><td>one post; a person's newest posts</td></tr>
+  <tr><td>Follows</td><td>(user, follows), plus the <span class="k">reverse index</span></td><td>who I follow; who follows me</td></tr>
+  <tr><td>Feeds</td><td><span class="k">user_id</span>, then time + post_id</td><td>my newest 20</td></tr>
+  </tbody>
+</table>
+<p>DynamoDB fits because every question is a lookup by key. No joins, and it spreads out as it grows. The feed table is the lasting copy. Redis holds the hot one.</p>
+</section>
+
+<section id="deep">
+<h2><span>Deep dive</span></h2>
+
+<h3>Push or pull?</h3>
+<table>
+  <thead><tr><th>Way</th><th>When work happens</th><th>Cost</th></tr></thead>
+  <tbody>
+  <tr><td>Pull</td><td>on every feed open, ask all 200 people you follow</td><td><span class="k">580K × 200 = 116M reads/s</span></td></tr>
+  <tr><td>Push</td><td>on every post, write it into each follower's feed</td><td><span class="k">120K writes/s</span>, but 100M for one celebrity post</td></tr>
+  <tr><td>Mix</td><td>push for most, pull for celebrities</td><td><span class="k">cheap both ways</span></td></tr>
+  </tbody>
+</table>
+<aside class="note careful"><b>Back it with numbers</b> "Pull would take 15 seconds" is a guess. 116M reads a second is a reason.</aside>
+
+<h3>The celebrity problem</h3>
+<p>Pushing one post to 100M followers at 1M writes a second takes <span class="k">about 100 seconds</span>. A few celebrities posting at once and every normal post waits behind them.</p>
+<aside class="note careful"><b>It's about writes, not reads</b> "Cache the viral post" helps reading it. The question is what pushing it does. Answer the question that was asked.</aside>
+<figure id="celeb"></figure>
+<ul>
+  <li>Accounts over <span class="k">1M followers</span> are marked as celebrities. Their posts are not pushed.</li>
+  <li>On a feed open, the feed service takes my pushed list and <span class="k">the newest posts of the celebrities I follow</span>, usually 5 to 10 of them.</li>
+  <li>Celebrity posts are cached hot in Redis, so this rarely touches DynamoDB.</li>
+</ul>
+
+<h3>Merging at read time</h3>
+<p>Two lists, both newest first. Walk them together and always take the newer one. That's the <span class="k">merge step</span>, and it is what makes the mix work.</p>
+<figure id="merge"></figure>
+
+<h3>What's in a feed</h3>
+<ul>
+  <li>Only <span class="k">post IDs</span>, not whole posts. The posts are filled in at read time with one batch read.</li>
+  <li>Capped at about <span class="k">500 IDs</span> per user. Nobody scrolls further back than that.</li>
+  <li>While filling in, <span class="k">drop deleted posts</span> and posts from people you have unfollowed.</li>
+</ul>
+
+<h3>When fan-out falls behind</h3>
+<p>Posts reach feeds late, so feeds look old. Watch the <span class="k">Kafka consumer lag</span> and add workers when it grows. Busy users go first.</p>
+<figure id="lag"></figure>
+<aside class="note"><b>Retry safely</b> A worker may crash halfway through a follower list. Kafka hands the post out again, at least once. Writing the same post ID twice to a feed just overwrites it, so retrying is safe.</aside>
+
+<h3>When something else fails</h3>
+<aside class="note careful"><b>Nothing is "no issue"</b> DynamoDB scales, but one hot key can still be throttled. Never call a part failure-proof.</aside>
+<table>
+  <thead><tr><th>What fails</th><th>User sees</th><th>What saves us</th></tr></thead>
+  <tbody>
+  <tr><td>Redis feed lost</td><td>empty feed</td><td><span class="k">rebuild from the feed table, or pull for that user</span></td></tr>
+  <tr><td>Celebrity fetch fails</td><td>no celebrity posts</td><td><span class="k">show the pushed feed alone</span>, don't fail</td></tr>
+  <tr><td>Kafka broker</td><td>nothing</td><td><span class="k">each partition has replicas</span></td></tr>
+  <tr><td>Hot celebrity post</td><td>slow loads</td><td><span class="k">Redis copy + a small cache in each server</span></td></tr>
+  </tbody>
+</table>
+
+<h3>10 times the traffic</h3>
+<p>Reads go to <span class="k">5.8M/s</span>: 5.8M ÷ 100,000 per Redis node = <span class="k">~60 shards</span>, split by user ID. Feed writes go to <span class="k">1.2M/s</span>: more Kafka partitions and workers.</p>
+<aside class="note careful"><b>More machines is only the first answer</b> The better one is to do less work.</aside>
+<ul>
+  <li><b>Lower the celebrity line</b> from 1M to about 100K followers. Most of the fan-out goes away, and the read merge grows only a little.</li>
+  <li><b>Skip inactive users.</b> Don't push to people who haven't opened the app in weeks. Build their feed by pull when they come back.</li>
+  <li>Photos stay on the CDN, so they never reach our servers.</li>
+</ul>
+
+<h3>What to watch</h3>
+<aside class="note"><b>A kill switch</b> A flag that turns pushing off and serves everyone by pull. Slower, but it keeps the app up if fan-out breaks.</aside>
+<ul>
+  <li>Feed load p99 under 200 ms.</li>
+  <li><span class="k">Fan-out lag</span>: time from posting to showing in feeds. Alert above 60 s.</li>
+  <li>Redis hit rate, and the share of empty feeds served.</li>
+  <li>New feed logic goes to a few users first, then everyone.</li>
+  <li><b>To find the cause:</b> a trace ID on every request, logs in one place, one dashboard for each part.</li>
+</ul>
+
+<h3>When fan-out lag passes 60 s</h3>
+<ol>
+  <li>Check Kafka lag for each partition. One stuck partition, or all?</li>
+  <li>Add workers. Check that no single celebrity slipped under the line.</li>
+  <li>If it keeps growing, turn on the kill switch and serve by pull.</li>
+</ol>
+
+<h3>Later versions</h3>
+<ul>
+  <li><b>Ranking:</b> score posts with a model instead of newest first.</li>
+  <li><b>Stories and video:</b> same pipeline, bigger files on the CDN.</li>
+</ul>
+</section>
+
+<section id="recap">
+<h2><span>60-second recap</span></h2>
+<table class="recap">
+  <tbody>
+  <tr><td>Posting</td><td>Photo to S3, post to DynamoDB, <span class="k">event on Kafka</span>, workers push the post ID into each follower's Redis feed</td></tr>
+  <tr><td>Reading</td><td>Redis feed + <span class="k">celebrity posts</span>, merged by time, filled in, 20 with a cursor</td></tr>
+  <tr><td>Numbers</td><td><span class="k">580K</span> reads/s, 600 posts/s, <span class="k">120K</span> feed writes/s, 18 PB of photos a year</td></tr>
+  <tr><td>The mix</td><td>Push for most. <span class="k">Over 1M followers: pull</span> and merge at read time</td></tr>
+  <tr><td>Feed</td><td>Post IDs only, about 500 per user, keyed by <span class="k">user ID</span></td></tr>
+  <tr><td>Failure</td><td>Lag: add workers. Lost Redis: rebuild or pull. Celebrity fetch fails: <span class="k">show what you have</span></td></tr>
+  <tr><td>10 times</td><td>60 Redis shards, <span class="k">lower the celebrity line</span>, skip inactive users</td></tr>
+  <tr><td>Watch</td><td>Feed p99, fan-out lag, Redis hits, empty feeds, kill switch</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="talk">
+<h2><span>In the interview</span></h2>
+<p><b>About 40 minutes:</b> requirements 5, estimation 3, API 3, HLD 8, deep dive 15, running it 5.</p>
+<aside class="note"><b>30 seconds on running it</b> Keep this ready: "I'd watch feed p99, fan-out lag and Redis hits. New feed logic goes to a few users first. If fan-out breaks, a kill switch serves everyone by pull."</aside>
+<h3>Mistakes I made while talking</h3>
+<ul>
+  <li>Listed requirements without asking anything. Ask about ranking, follower counts and how fresh it must be.</li>
+  <li>Said "500 ms at p99" without saying for which call.</li>
+  <li>Took writes from a made-up 1:100 ratio, which clashed with 1 post every 10 days.</li>
+  <li>Wrote 5B × 1 MB as 1 PB. It is 5 PB.</li>
+  <li>Gave the numbers without what they mean, twice.</li>
+  <li>Spent 15 minutes on estimation. It should take 3.</li>
+  <li>Used verbs in the paths, and let the client send its user ID and the time.</li>
+  <li>Keyed the feed table by post ID.</li>
+  <li>Never drew S3 or Kafka, after three reminders.</li>
+  <li>Said pull "takes 15 to 20 seconds" instead of using the numbers.</li>
+  <li>Skipped the celebrity question, then answered about reads when it was about writes.</li>
+  <li>Said "DynamoDB autoscales, no issue", twice.</li>
+  <li>Asked "let me know if there is anything I should address". Never ask the interviewer to find your gaps.</li>
+  <li>For 10 times, said "expand Redis" with no shard count.</li>
+</ul>
+</section>
+<footer class="by">by <a href="https://github.com/imsoumya18" target="_blank" rel="noopener">Soumya</a></footer>
+</main>
+
+<script src="notebook.js"></script>
+<script src="newsfeed.js"></script>
+</body>
+</html>

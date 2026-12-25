@@ -19,7 +19,7 @@ The notes are moving to [quick-inv.netlify.app](https://quick-inv.netlify.app/),
 | Topic | On the site |
 |---|---|
 | Searching | [Linear search, binary search](https://quick-inv.netlify.app/searching) |
-| System design | [URL shortener](https://quick-inv.netlify.app/tinyurl), [Pastebin](https://quick-inv.netlify.app/pastebin), [Rate limiter](https://quick-inv.netlify.app/ratelimiter) |
+| System design | [URL shortener](https://quick-inv.netlify.app/tinyurl), [Pastebin](https://quick-inv.netlify.app/pastebin), [Rate limiter](https://quick-inv.netlify.app/ratelimiter), [News feed](https://quick-inv.netlify.app/newsfeed) |
 
 **Left to migrate**
 
